@@ -1,6 +1,20 @@
 // généré par maj-nouveautes.mjs — ne pas modifier à la main
 window.CHANGELOG = [
  {
+  "version": "1.0.1",
+  "date": "2026-11-30",
+  "items": [
+   {
+    "fr": "Séries : les titres d'épisodes de tes fiches NFO sont gardés (même après une réinstallation) et un titre inconnu n'est plus jamais effacé du nom.",
+    "en": "TV shows: episode titles from your NFO files are kept (even after a reinstall) and an unknown title is never erased from the name."
+   },
+   {
+    "fr": "Le compteur anonyme indique aussi la langue de l'appli et le lecteur prévenu (toujours désactivable dans les Réglages).",
+    "en": "The anonymous counter also reports the app language and the notified player (still can be turned off in Settings)."
+   }
+  ]
+ },
+ {
   "version": "1.0.0",
   "date": "2026-11-30",
   "items": [

@@ -988,6 +988,13 @@ async fn fill_episode_titles(state: &AppState, items: &mut [MediaItem]) {
     let st = state.settings();
     let Ok(tmdb) = Tmdb::new(tmdb::http_client(), &st.tmdb_token) else { return };
     for item in items.iter_mut().filter(|i| i.kind == Kind::Tv && i.tmdb_id.is_some()) {
+        // le titre déjà écrit dans la fiche NFO de l'épisode passe avant TMDB (qui peut avoir changé depuis :
+        // « Chapitre 6 » chez Netflix, « Chapitre 1 » sur TMDB) : rien n'est renommé sans raison
+        let paths: Vec<(usize, PathBuf)> = item.episodes.iter().enumerate().filter(|(_, e)| e.title.is_none()).map(|(i, e)| (i, PathBuf::from(&e.path))).collect();
+        let from_nfo = tauri::async_runtime::spawn_blocking(move || paths.into_iter().filter_map(|(i, p)| Some((i, rename::nfo_title(&p)?))).collect::<Vec<_>>()).await.unwrap_or_default();
+        for (i, t) in from_nfo {
+            item.episodes[i].title = Some(t);
+        }
         let mut seasons: Vec<u32> = item.episodes.iter().filter(|e| e.title.is_none()).map(|e| e.season).collect();
         // épisodes pas forcément triés : une seule requête par saison
         seasons.sort_unstable();
@@ -2166,10 +2173,14 @@ pub fn run() {
             let _ = std::fs::create_dir_all(&dir);
             diag::init(&dir, &app.package_info().version.to_string());
             let st = AppState::load(dir.clone());
-            // compteur anonyme (désactivable dans Réglages) : une fois par jour au plus, seulement la version
+            // compteur anonyme (désactivable dans Réglages) : une fois par jour au plus, la version, la langue et les lecteurs
             {
-                let (enabled, version) = (st.settings().usage_ping, app.package_info().version.to_string());
-                tauri::async_runtime::spawn(async move { usage::ping(&dir, enabled, &version).await });
+                let s = st.settings();
+                let (enabled, version, lang) = (s.usage_ping, app.package_info().version.to_string(), s.ui_language.clone());
+                let mut on: Vec<String> = s.player_saved.iter().filter(|(_, c)| c.enabled).map(|(k, _)| k.clone()).collect();
+                if !s.player_kind.is_empty() { on.push(s.player_kind.clone()); }
+                let players = usage::players_label(&on);
+                tauri::async_runtime::spawn(async move { usage::ping(&dir, enabled, &version, &lang, &players).await });
             }
             scanner::set_sub_langs(&st.settings().subtitle_languages);
             i18n::set(&st.settings().ui_language);

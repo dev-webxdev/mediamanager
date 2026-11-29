@@ -1,5 +1,6 @@
 //! Compteur anonyme d'utilisation (GoatCounter) : une fois par jour au plus, l'appli envoie seulement
-//! « MediaManager version X ouvert ». Aucun nom, aucun fichier, aucun film, aucun identifiant ;
+//! « MediaManager version X ouvert », la langue de l'appli (fr/en) et le ou les lecteurs prévenus
+//! (Jellyfin, Plex, Emby, Kodi ou aucun). Aucun nom, aucun fichier, aucun film, aucun identifiant ;
 //! désactivable dans Réglages (« Envoyer un signal anonyme d'utilisation »).
 
 use std::path::Path;
@@ -28,14 +29,23 @@ fn due(enabled: bool, last: Option<&str>, today: &str) -> bool {
     enabled && !GOATCOUNTER.is_empty() && last.map(|l| l.trim() != today).unwrap_or(true)
 }
 
-/// Adresse appelée : seulement la version (et « premier lancement » la toute première fois).
-fn url(version: &str, first: bool) -> String {
-    let page = if first { format!("/installation/{version}") } else { format!("/app/{version}") };
+/// Lecteurs prévenus, pour le compteur : « jellyfin-plex » (triés), ou « aucun ».
+pub fn players_label(enabled: &[String]) -> String {
+    let known = ["emby", "jellyfin", "kodi", "plex"];
+    let mut v: Vec<&str> = known.iter().copied().filter(|k| enabled.iter().any(|e| e.eq_ignore_ascii_case(k))).collect();
+    v.dedup();
+    if v.is_empty() { "aucun".into() } else { v.join("-") }
+}
+
+/// Adresse appelée : la version, la langue et les lecteurs (« installation » la toute première fois).
+fn url(version: &str, first: bool, lang: &str, players: &str) -> String {
+    let lang = if lang == "en" { "en" } else { "fr" };
+    let page = format!("/{}/{version}/{lang}/{players}", if first { "installation" } else { "app" });
     format!("https://{GOATCOUNTER}.goatcounter.com/count?p={}&t=MediaManager&b=0", page.replace('/', "%2F"))
 }
 
 /// À appeler au démarrage (en arrière-plan) : envoie le signal du jour s'il n'est pas déjà parti.
-pub async fn ping(data_dir: &Path, enabled: bool, version: &str) {
+pub async fn ping(data_dir: &Path, enabled: bool, version: &str, lang: &str, players: &str) {
     let mark = data_dir.join("compteur-anonyme.txt");
     let last = std::fs::read_to_string(&mark).ok();
     let day = today();
@@ -51,7 +61,7 @@ pub async fn ping(data_dir: &Path, enabled: bool, version: &str) {
         Ok(c) => c,
         Err(_) => return,
     };
-    if client.get(url(version, last.is_none())).send().await.is_ok_and(|r| r.status().is_success()) {
+    if client.get(url(version, last.is_none(), lang, players)).send().await.is_ok_and(|r| r.status().is_success()) {
         let _ = std::fs::write(&mark, &day);
     }
 }
@@ -70,9 +80,13 @@ mod tests {
 
     #[test]
     fn only_the_version_is_sent() {
-        let u = url("0.1.53", false);
-        assert!(u.starts_with("https://") && u.contains("p=%2Fapp%2F0.1.53"), "{u}");
-        assert!(url("0.1.53", true).contains("%2Finstallation%2F0.1.53"));
+        let u = url("1.0.1", false, "fr", "jellyfin-plex");
+        assert!(u.starts_with("https://") && u.contains("p=%2Fapp%2F1.0.1%2Ffr%2Fjellyfin-plex"), "{u}");
+        assert!(url("1.0.1", true, "en", "aucun").contains("%2Finstallation%2F1.0.1%2Fen%2Faucun"));
+        assert!(url("1.0.1", false, "xx", "aucun").contains("%2Ffr%2F"), "langue inconnue : fr");
+        assert_eq!(players_label(&["plex".into(), "jellyfin".into()]), "jellyfin-plex");
+        assert_eq!(players_label(&[]), "aucun");
+        assert_eq!(players_label(&["autre".into()]), "aucun", "rien d'inventé");
         assert_eq!(today().len(), 10);
     }
 }

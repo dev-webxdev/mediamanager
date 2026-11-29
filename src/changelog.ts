@@ -8,6 +8,12 @@ export interface Release { version: string; date: string; items: Change[] }
 
 export const CHANGELOG: Release[] = [
   {
+    version: "1.0.1", date: "2026-11-30", items: [
+      { fr: "Séries : les titres d'épisodes de tes fiches NFO sont gardés (même après une réinstallation) et un titre inconnu n'est plus jamais effacé du nom.", en: "TV shows: episode titles from your NFO files are kept (even after a reinstall) and an unknown title is never erased from the name." },
+      { fr: "Le compteur anonyme indique aussi la langue de l'appli et le lecteur prévenu (toujours désactivable dans les Réglages).", en: "The anonymous counter also reports the app language and the notified player (still can be turned off in Settings)." },
+    ],
+  },
+  {
     version: "1.0.0", date: "2026-11-30", items: [
       { fr: "Bibliothèque : tes films, séries et animés reconnus tout seuls sur ton PC ou ton NAS, affichés comme sur une plateforme de streaming (grandes affiches, rangées par genre, badges 4K / HDR / Dolby Vision).", en: "Library: your movies, TV shows and anime recognized automatically on your PC or NAS, shown like a streaming service (big posters, rows by genre, 4K / HDR / Dolby Vision badges)." },
       { fr: "Aucune clé ni compte à créer : MediaManager a ses propres clés TMDB et Fanart.tv (ta clé perso reste possible).", en: "No key or account to create: MediaManager has its own TMDB and Fanart.tv keys (your personal key is still possible)." },

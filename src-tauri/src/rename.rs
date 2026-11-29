@@ -36,6 +36,25 @@ pub struct Plan {
     pub warnings: Vec<String>,
 }
 
+/// Nom actuel = nom prévu + « - un titre » : le titre déjà présent est gardé (titre d'épisode inconnu).
+fn keep_known_title(current: &str, planned: String) -> String {
+    let prefix = format!("{} - ", planned.to_lowercase());
+    if current.chars().count() > prefix.chars().count() && current.to_lowercase().starts_with(&prefix) {
+        current.to_string()
+    } else {
+        planned
+    }
+}
+
+/// Titre écrit dans la fiche NFO d'un épisode (« Video.nfo » à côté de la vidéo), s'il y en a une.
+pub fn nfo_title(video: &Path) -> Option<String> {
+    let txt = std::fs::read_to_string(video.with_extension("nfo")).ok()?;
+    let a = txt.find("<title>")? + "<title>".len();
+    let b = a + txt[a..].find("</title>")?;
+    let t = txt[a..b].trim().replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&apos;", "'");
+    (!t.is_empty()).then_some(t)
+}
+
 pub fn render(tpl: &str, vars: &[(&str, String)]) -> String {
     let mut out = tpl.to_string();
     for (k, v) in vars {
@@ -266,6 +285,9 @@ fn plan_tv_inner(item: &MediaItem, root: &Path, st: &Settings) -> Option<Plan> {
         v.push(("episode_title", ep.title.clone().unwrap_or_default()));
         let season_folder = if ep.season == 0 { "Specials".to_string() } else { render(&st.season_folder_template, &v) };
         let new_stem = render(&st.episode_file_template, &v);
+        // titre de l'épisode inconnu (ex : juste après une réinstallation) : on garde celui déjà dans le nom
+        // au lieu de l'effacer (« Lupin - S04E01 - Chapitre 1 » ne devient pas « Lupin - S04E01 »)
+        let new_stem = if ep.title.is_none() && st.episode_file_template.contains("{episode_title}") { keep_known_title(&stem, new_stem) } else { new_stem };
         let target_dir = if season_folder.is_empty() { base.clone() } else { base.join(&season_folder) };
         for f in sidecars(&dir, &stem) {
             let from = dir.join(&f);
@@ -502,6 +524,18 @@ mod tests {
         let v = vec![("show", "Dark".to_string()), ("season:02", "01".into()), ("episode:02", "02".into()), ("episode_title", String::new())];
         assert_eq!(render("{show} - S{season:02}E{episode:02} - {episode_title}", &v), "Dark - S01E02");
     }
+    #[test]
+    fn an_unknown_episode_title_never_erases_the_one_in_the_name() {
+        assert_eq!(keep_known_title("Lupin - S04E01 - Chapitre 1", "Lupin - S04E01".into()), "Lupin - S04E01 - Chapitre 1");
+        assert_eq!(keep_known_title("lupin.s04e01.1080p", "Lupin - S04E01".into()), "Lupin - S04E01", "nom en vrac : renommé");
+        assert_eq!(keep_known_title("Lupin - S04E01", "Lupin - S04E01".into()), "Lupin - S04E01");
+        let dir = std::env::temp_dir().join(format!("mm-nfo-title-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("Ep.nfo"), "<episodedetails>\n  <title>Chapitre 6 &amp; fin</title>\n</episodedetails>").unwrap();
+        assert_eq!(nfo_title(&dir.join("Ep.avi")).as_deref(), Some("Chapitre 6 & fin"));
+        assert_eq!(nfo_title(&dir.join("Autre.avi")), None);
+    }
+
     #[test]
     fn long_episode_titles_stay_under_the_name_limit() {
         let long = "Un titre d'épisode vraiment très long ".repeat(10);
