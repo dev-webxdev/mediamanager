@@ -1,0 +1,150 @@
+# Compile, signe et publie une version quand publier.ps1 envoie un commit avec son étiquette vX.Y.Z.
+# Déclenché par la branche main (et non par l'étiquette) : la mémoire de compilation enregistrée
+# sur main est réutilisée d'une version à l'autre. Celle d'une étiquette ne servait qu'à elle-même.
+# Les tests et la compilation tournent EN MÊME TEMPS sur deux machines ; la publication attend
+# que les deux soient bons (une version n'est jamais publiée si un test échoue).
+name: Publier une version
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  prep:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.v.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Version à publier ?
+        id: v
+        shell: pwsh
+        run: |
+          $tag = git tag --points-at HEAD | Where-Object { $_ -like "v*" } | Select-Object -First 1
+          "tag=$tag" >> $env:GITHUB_OUTPUT
+          if ($tag) { "Version : $tag" } else { "Pas d'étiquette de version sur ce commit : rien à publier" }
+          if ($tag) {
+            $conf = (Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
+            if ($tag.TrimStart("v") -ne $conf) { throw "Étiquette $tag différente de la version de tauri.conf.json ($conf)" }
+          }
+
+  test:
+    needs: prep
+    if: needs.prep.outputs.tag != ''
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+      - name: Tests (la version n'est pas publiée si un test échoue)
+        run: cargo test --release --lib --manifest-path src-tauri/Cargo.toml
+
+  build:
+    needs: prep
+    if: needs.prep.outputs.tag != ''
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            src-tauri -> target
+            installer/src-tauri -> ../../src-tauri/target
+      - name: Dépendances
+        run: npm ci
+      - name: Compiler l'appli (signée)
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
+          # clés de l'appli (TMDB, Fanart.tv) : les utilisateurs n'ont pas à créer de compte
+          MM_TMDB_TOKEN: ${{ secrets.MM_TMDB_TOKEN }}
+          MM_FANART_KEY: ${{ secrets.MM_FANART_KEY }}
+        run: |
+          npx tauri build
+          npx tauri signer sign src-tauri/target/release/mediamanager.exe
+      - name: Compiler l'installateur moderne
+        shell: pwsh
+        run: |
+          $v = "${{ needs.prep.outputs.tag }}".TrimStart("v")
+          $env:MM_SETUP = (Resolve-Path "src-tauri/target/release/bundle/nsis/MediaManager_${v}_x64-setup.exe").Path
+          $env:MM_VERSION = $v
+          $env:CARGO_TARGET_DIR = (Resolve-Path "src-tauri/target").Path
+          cargo build --release --manifest-path installer/src-tauri/Cargo.toml
+          New-Item -ItemType Directory -Force out | Out-Null
+          Copy-Item src-tauri/target/release/mediamanager-installer.exe "out/MediaManager-Installer_$v.exe"
+          Copy-Item "src-tauri/target/release/bundle/nsis/MediaManager_${v}_x64-setup.exe" out/
+          Copy-Item "src-tauri/target/release/bundle/nsis/MediaManager_${v}_x64-setup.exe.sig" out/
+          Copy-Item src-tauri/target/release/mediamanager.exe out/
+          Copy-Item src-tauri/target/release/mediamanager.exe.sig out/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release
+          path: out/
+          retention-days: 2
+
+  publish:
+    needs: [prep, test, build]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          name: release
+          path: out
+      - name: Publier sur GitHub
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "${{ needs.prep.outputs.tag }}"
+          $v = $tag.TrimStart("v")
+          $repo = "${{ github.repository }}"
+          $asset = "MediaManager_${v}_x64-setup.exe"
+          $notes = ((git for-each-ref "refs/tags/$tag" --format="%(contents)") -join "`n").Trim()
+          if (-not $notes) { $notes = "Améliorations et corrections" }
+          Set-Location out
+          # 1. page des versions : l'installateur SEUL (un seul fichier à prendre, personne ne se perd)
+          $inst = "MediaManager-Installer_$v.exe"
+          $head = "### ⬇️ Télécharger : [$inst](https://github.com/$repo/releases/download/$tag/$inst)"
+          [IO.File]::WriteAllText("$PWD/notes.md", "$head`n`n$notes", (New-Object Text.UTF8Encoding $false))
+          gh release create $tag $inst --repo $repo --title "MediaManager $v" --notes-file notes.md --latest
+          if ($LASTEXITCODE -ne 0) { throw "Création de la version échouée" }
+          # 2. branche « mises-a-jour » : ce que les applis installées lisent pour se mettre à jour
+          #    (latest.json + exe signé pour le remplacement direct + installateur classique de secours)
+          $raw = "https://raw.githubusercontent.com/$repo/mises-a-jour"
+          $latest = [ordered]@{
+            version   = $v
+            notes     = $notes
+            pub_date  = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
+            platforms = @{ "windows-x86_64" = @{ signature = (Get-Content "$asset.sig" -Raw).Trim(); url = "$raw/$asset" } }
+          }
+          New-Item -ItemType Directory maj | Out-Null
+          Copy-Item $asset, mediamanager.exe, mediamanager.exe.sig maj/
+          $latest | ConvertTo-Json -Depth 5 | Set-Content maj/latest.json -Encoding utf8NoBOM
+          Set-Location maj
+          git init -q -b mises-a-jour
+          git config user.name "dev-webxdev"
+          git config user.email "72527796+dev-webxdev@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Mise à jour automatique $v"
+          # une seule version gardée (poussée en force) : la branche ne grossit jamais
+          git push -q --force "https://x-access-token:$env:GH_TOKEN@github.com/$repo.git" mises-a-jour
+          if ($LASTEXITCODE -ne 0) { throw "Envoi des fichiers de mise à jour échoué" }

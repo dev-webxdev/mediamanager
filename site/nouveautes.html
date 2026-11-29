@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title data-fr="Nouveautés — MediaManager" data-en="What's new — MediaManager">Nouveautés — MediaManager</title>
+<link rel="icon" type="image/png" href="img/icone.png">
+<link rel="stylesheet" href="site.css">
+<script src="site.js"></script>
+<script src="changelog.js"></script>
+</head>
+<body>
+<header class="top solid" data-solid="1">
+  <a class="brand" href="index.html"><img src="img/icone.png" alt="" style="width:30px;height:30px;border-radius:7px"><span>Media<b>Manager</b></span></a>
+  <span class="sp"></span>
+  <div class="lang"><button data-l="fr">FR</button><button data-l="en">EN</button></div>
+  <a class="btn ac sm" href="index.html#telecharger"><span data-fr>Télécharger</span><span data-en>Download</span></a>
+</header>
+<main class="page">
+  <div class="wrap" style="max-width:880px">
+    <h1 data-fr>Nouveautés</h1><h1 data-en>What's new</h1>
+    <p class="meta" data-fr>Ce qui change à chaque version. L'appli se met à jour toute seule.</p>
+    <p class="meta" data-en>What changes in each version. The app updates by itself.</p>
+    <div class="rels" id="rels"></div>
+  </div>
+</main>
+<footer><div class="wrap"><a href="index.html">← MediaManager</a><span class="sp"></span><a href="confidentialite.html"><span data-fr>Confidentialité</span><span data-en>Privacy</span></a></div></footer>
+<script>
+  function render(l) {
+    const fmt = (d) => new Date(d + "T12:00:00").toLocaleDateString(l === "fr" ? "fr-FR" : "en-US", { day: "numeric", month: "long", year: "numeric" });
+    const esc = (s) => s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+    document.getElementById("rels").innerHTML = (window.CHANGELOG || []).map((r) =>
+      `<article class="rel"><header><h3>Version ${r.version}</h3><time>${fmt(r.date)}</time></header><ul>${r.items.map((i) => `<li>${esc(l === "fr" ? i.fr : i.en)}</li>`).join("")}</ul></article>`).join("");
+  }
+  window.addEventListener("langchange", (e) => render(e.detail));
+</script>
+</body>
+</html>

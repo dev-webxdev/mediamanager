@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title data-fr="Politique de confidentialité — MediaManager" data-en="Privacy policy — MediaManager">Politique de confidentialité — MediaManager</title>
+<link rel="icon" type="image/png" href="img/icone.png">
+<link rel="stylesheet" href="site.css">
+<script src="site.js"></script>
+</head>
+<body>
+<header class="top solid" data-solid="1">
+  <a class="brand" href="index.html"><img src="img/icone.png" alt="" style="width:30px;height:30px;border-radius:7px"><span>Media<b>Manager</b></span></a>
+  <span class="sp"></span>
+  <div class="lang"><button data-l="fr">FR</button><button data-l="en">EN</button></div>
+</header>
+<main class="page">
+  <div class="wrap prose" style="max-width:820px">
+    <div data-fr>
+      <h1>Politique de confidentialité</h1>
+      <p class="meta">Dernière mise à jour : 24 novembre 2026</p>
+      <p>MediaManager est une application Windows qui organise la bibliothèque de films et de séries de l'utilisateur, sur son ordinateur ou son NAS.</p>
+      <h2>Données collectées</h2>
+      <p><b>Presque aucune, et rien de personnel.</b> MediaManager n'a pas de serveur, pas de compte utilisateur et pas de publicité. La seule information envoyée est un <b>signal anonyme d'utilisation</b> : une fois par jour, l'appli indique seulement sa version (« une appli version X est ouverte »), pour compter combien de personnes l'utilisent. Aucun nom, aucun fichier, aucun film, aucun identifiant, aucune adresse enregistrée. Ce signal passe par <a href="https://www.goatcounter.com">GoatCounter</a>, un compteur respectueux de la vie privée (sans cookie). Tu peux le couper dans Réglages (« Envoyer un signal anonyme d'utilisation »).</p>
+      <h2>Données enregistrées sur l'ordinateur</h2>
+      <p>Les réglages (dont les clés et identifiants saisis par l'utilisateur), la liste des films et séries et l'historique des actions sont enregistrés uniquement sur l'ordinateur de l'utilisateur, dans le dossier de données de l'application. Ils ne sont jamais envoyés à l'éditeur.</p>
+      <h2>Services tiers</h2>
+      <p>Pour compléter la bibliothèque, MediaManager interroge directement, avec les clés de l'utilisateur :</p>
+      <ul>
+        <li><b>TheMovieDB</b> : titres, résumés, images, bandes-annonces — <a href="https://www.themoviedb.org/privacy-policy">politique de confidentialité</a></li>
+        <li><b>OpenSubtitles</b> : sous-titres, si une clé est indiquée</li>
+        <li><b>OMDb</b> : notes IMDb, Rotten Tomatoes et Metacritic, si une clé est indiquée</li>
+        <li><b>Fanart.tv</b> : images supplémentaires, si une clé est indiquée</li>
+        <li><b>YouTube</b> : bandes-annonces officielles, seulement si l'option est utilisée</li>
+        <li><b>GitHub</b> : recherche des mises à jour de l'application</li>
+        <li><b>GoatCounter</b> : signal anonyme d'utilisation (seulement la version de l'appli), désactivable dans les Réglages</li>
+        <li><b>Ton serveur Jellyfin et/ou Plex</b> (et plex.tv pour la connexion Plex) : seulement si « Mon lecteur » est activé, pour lui demander d'actualiser sa bibliothèque. L'appli ne voit jamais ton mot de passe : elle garde seulement une clé « MediaManager » sur ton PC, que tu peux supprimer à tout moment dans Jellyfin ou Plex.</li>
+      </ul>
+      <p>Seules les informations nécessaires sont envoyées : le titre et l'année d'un film, ou l'identifiant d'un film ou d'une série. Les noms de fichiers, les chemins et les vidéos ne sont jamais envoyés.</p>
+      <h2>Contact</h2>
+      <p>Pour toute question : voir la page des versions sur <a href="https://github.com/dev-webxdev/mediamanager-releases">GitHub</a>.</p>
+    </div>
+    <div data-en>
+      <h1>Privacy policy</h1>
+      <p class="meta">Last updated: November 24, 2026</p>
+      <p>MediaManager is a Windows app that organizes the user's movie and TV show library, on their computer or NAS.</p>
+      <h2>Data collected</h2>
+      <p><b>Almost none, and nothing personal.</b> MediaManager has no server, no user account and no advertising. The only information sent is an <b>anonymous usage signal</b>: once a day, the app reports only its version (“an app version X is open”), to count how many people use it. No name, no file, no movie, no identifier, no stored address. This signal goes through <a href="https://www.goatcounter.com">GoatCounter</a>, a privacy-friendly counter (no cookies). You can turn it off in Settings (“Send an anonymous usage signal”).</p>
+      <h2>Data stored on the computer</h2>
+      <p>Settings (including keys and credentials entered by the user), the list of movies and shows and the action history are stored only on the user's computer, in the app's data folder. They are never sent to the publisher.</p>
+      <h2>Third-party services</h2>
+      <p>To complete the library, MediaManager directly queries, with the user's own keys:</p>
+      <ul>
+        <li><b>TheMovieDB</b>: titles, plots, artwork, trailers — <a href="https://www.themoviedb.org/privacy-policy">privacy policy</a></li>
+        <li><b>OpenSubtitles</b>: subtitles, if a key is provided</li>
+        <li><b>OMDb</b>: IMDb, Rotten Tomatoes and Metacritic ratings, if a key is provided</li>
+        <li><b>Fanart.tv</b>: extra artwork, if a key is provided</li>
+        <li><b>YouTube</b>: official trailers, only if the option is used</li>
+        <li><b>GitHub</b>: checking for app updates</li>
+        <li><b>GoatCounter</b>: anonymous usage signal (only the app version), can be turned off in Settings</li>
+        <li><b>Your Jellyfin and/or Plex server</b> (and plex.tv for the Plex sign-in): only if “My player” is enabled, to ask it to refresh its library. The app never sees your password: it only keeps a “MediaManager” key on your PC, which you can delete anytime in Jellyfin or Plex.</li>
+      </ul>
+      <p>Only what is needed is sent: a movie's title and year, or a movie or show identifier. File names, paths and videos are never sent.</p>
+      <h2>Contact</h2>
+      <p>For any question: see the releases page on <a href="https://github.com/dev-webxdev/mediamanager-releases">GitHub</a>.</p>
+    </div>
+  </div>
+</main>
+<footer><div class="wrap"><a href="index.html">← MediaManager</a><span class="sp"></span><a href="nouveautes.html"><span data-fr>Nouveautés</span><span data-en>What's new</span></a></div></footer>
+</body>
+</html>

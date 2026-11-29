@@ -1,0 +1,41 @@
+// généré par maj-nouveautes.mjs — ne pas modifier à la main
+window.CHANGELOG = [
+ {
+  "version": "1.0.0",
+  "date": "2026-11-30",
+  "items": [
+   {
+    "fr": "Bibliothèque : tes films, séries et animés reconnus tout seuls sur ton PC ou ton NAS, affichés comme sur une plateforme de streaming (grandes affiches, rangées par genre, badges 4K / HDR / Dolby Vision).",
+    "en": "Library: your movies, TV shows and anime recognized automatically on your PC or NAS, shown like a streaming service (big posters, rows by genre, 4K / HDR / Dolby Vision badges)."
+   },
+   {
+    "fr": "Aucune clé ni compte à créer : MediaManager a ses propres clés TMDB et Fanart.tv (ta clé perso reste possible).",
+    "en": "No key or account to create: MediaManager has its own TMDB and Fanart.tv keys (your personal key is still possible)."
+   },
+   {
+    "fr": "Fiches complètes pour Jellyfin, Plex, Kodi et Emby : NFO, affiches, fonds, logos, miniatures d'épisodes, sous-titres dans ta langue, notes IMDb, Rotten Tomatoes et Metacritic, bandes-annonces lues en plein écran dans l'appli, même sans Internet.",
+    "en": "Complete details for Jellyfin, Plex, Kodi and Emby: NFO files, posters, backdrops, logos, episode thumbnails, subtitles in your language, IMDb, Rotten Tomatoes and Metacritic ratings, trailers played full screen in the app, even offline."
+   },
+   {
+    "fr": "Rangement à ton goût (par genre, un dossier par film, ou rien) et « Tout faire » en un clic, toujours après un aperçu. Déplace un film où tu veux, avec des propositions logiques.",
+    "en": "Organizing your way (by genre, one folder per movie, or nothing) and “Do it all” in one click, always after a preview. Move a movie anywhere, with sensible suggestions."
+   },
+   {
+    "fr": "Entretien : sagas à compléter, films et épisodes manquants (tu peux cacher ceux que tu ne veux pas), doublons en gardant la meilleure copie, films à remplacer par une meilleure qualité.",
+    "en": "Maintenance: collections to complete, missing movies and episodes (hide the ones you don't want), duplicates keeping the best copy, movies to upgrade to a better quality."
+   },
+   {
+    "fr": "Sécurité de tes fichiers : tout s'annule depuis l'Historique, corbeille de 7 jours, aucun écrasement, retour en arrière automatique si un déplacement est interrompu.",
+    "en": "File safety: everything can be undone from History, 7-day trash, nothing ever overwritten, automatic rollback if a move is interrupted."
+   },
+   {
+    "fr": "Mon lecteur : Jellyfin, Plex, Emby et Kodi (bêta) prévenus après chaque changement, connexion en un clic.",
+    "en": "My player: Jellyfin, Plex, Emby and Kodi (beta) notified after every change, one-click sign-in."
+   },
+   {
+    "fr": "Thème clair ou sombre selon Windows, français et anglais, sauvegarde des réglages, « Signaler un problème », mises à jour automatiques et compteur anonyme que tu peux couper.",
+    "en": "Light or dark theme following Windows, French and English, settings backup, “Report a problem”, automatic updates and an anonymous counter you can turn off."
+   }
+  ]
+ }
+];

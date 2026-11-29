@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Installer MediaManager</title>
+<style>
+  /* même style « Écran noir » que l'appli : noir, accent corail, logo Ticket */
+  :root {
+    --bg: #000; --s1: #141414; --line: rgba(255,255,255,.1); --text: #fff; --muted: #b8b8b8; --faint: #7c7c7c;
+    --ac: #f0435b; --acd: #b8243b; --ok: #3fcf6e;
+    font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; color: var(--text);
+  }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; background: var(--bg); overflow: hidden; user-select: none; }
+  body::before { content: ""; position: fixed; inset: -35% -25% auto; height: 75%; pointer-events: none;
+    background: radial-gradient(closest-side, rgba(240,67,91,.22), transparent 72%); }
+  body::after { content: ""; position: fixed; inset: auto 0 0; height: 45%; pointer-events: none;
+    background: linear-gradient(0deg, rgba(240,67,91,.06), transparent); }
+  .bar { position: relative; z-index: 2; height: 40px; display: flex; justify-content: flex-end; align-items: center; padding: 0 6px; }
+  .bar button { width: 36px; height: 30px; border: 0; border-radius: 6px; background: none; color: var(--faint); cursor: pointer; font-size: 15px; }
+  .bar button:hover { background: rgba(255,255,255,.08); color: var(--text); }
+  .bar button.x:hover { background: var(--ac); color: #fff; }
+  .bar button:disabled { opacity: .3; pointer-events: none; }
+  main { position: relative; z-index: 1; height: calc(100% - 40px); display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 0 40px 44px; text-align: center; }
+  .logo { position: relative; width: 104px; height: 104px; margin-bottom: 18px; filter: drop-shadow(0 16px 34px rgba(240,67,91,.45)); }
+  .logo svg.t { width: 100%; height: 100%; }
+  .logo.spin svg.t { animation: pulse 1.4s ease-in-out infinite; }
+  @keyframes pulse { 50% { transform: scale(.92) rotate(-3deg); opacity: .8; } }
+  .badge { position: absolute; right: -2px; bottom: 6px; width: 34px; height: 34px; border-radius: 50%; display: none; place-items: center; border: 3px solid #000; }
+  .logo.done .badge { display: grid; background: var(--ok); }
+  .logo.err .badge { display: grid; background: var(--ac); }
+  .badge svg { width: 18px; height: 18px; }
+  h1 { font-size: 30px; font-weight: 800; letter-spacing: -.035em; margin-bottom: 8px; }
+  h1 b { color: var(--ac); font-weight: 800; }
+  p.sub { color: var(--muted); font-size: 14px; line-height: 1.6; max-width: 340px; }
+  .chips { display: flex; gap: 8px; margin: 22px 0 28px; flex-wrap: wrap; justify-content: center; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 15px; font-size: 12.5px; font-weight: 600; color: #ddd;
+    background: rgba(255,255,255,.06); border: 1px solid var(--line); }
+  .chip svg { width: 14px; height: 14px; color: var(--ac); }
+  .cta { border: 0; border-radius: 4px; padding: 13px 38px; font: inherit; font-size: 15.5px; font-weight: 700; color: #000; cursor: pointer;
+    background: #fff; transition: background .15s, transform .1s; }
+  .cta:hover { background: rgba(255,255,255,.8); }
+  .cta:active { transform: scale(.98); }
+  .cta.ac { background: var(--ac); color: #fff; }
+  .cta.ac:hover { background: var(--acd); }
+  .meta { margin-top: 14px; font-size: 12px; color: var(--faint); }
+  .progress { width: 300px; height: 5px; border-radius: 3px; background: rgba(255,255,255,.1); overflow: hidden; margin: 26px 0 10px; }
+  .progress i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--acd), var(--ac)); transition: width .25s linear; }
+  .pct { font-size: 12.5px; color: var(--faint); font-variant-numeric: tabular-nums; }
+  .note { margin-top: 14px; font-size: 12px; color: var(--faint); }
+  .err-msg { margin: 16px 0 22px; font-size: 13px; color: #ffc2ca; background: rgba(240,67,91,.1); border: 1px solid rgba(240,67,91,.35); padding: 10px 14px; border-radius: 6px; max-width: 340px; }
+  .screen { display: none; flex-direction: column; align-items: center; animation: in .35s cubic-bezier(.2,.8,.2,1); }
+  .screen.on { display: flex; }
+  @keyframes in { from { opacity: 0; transform: translateY(8px); } }
+  /* désinstallation */
+  .keep { display: flex; gap: 10px; align-items: flex-start; text-align: left; margin: 22px 0 24px; max-width: 340px; padding: 12px 14px; border-radius: 6px;
+    background: var(--s1); border: 1px solid var(--line); cursor: pointer; font-size: 13px; line-height: 1.45; color: #ddd; }
+  .keep input { accent-color: var(--ac); width: 16px; height: 16px; margin-top: 1px; flex: none; }
+  .keep small { display: block; color: var(--faint); font-size: 12px; margin-top: 2px; }
+  .acts { display: flex; gap: 10px; }
+  .cta.ghost { background: rgba(255,255,255,.1); color: #fff; }
+  .cta.ghost:hover { background: rgba(255,255,255,.18); }
+</style>
+</head>
+<body>
+  <div class="bar" data-tauri-drag-region>
+    <button id="min" data-i="minimize">&#8212;</button>
+    <button id="close" class="x" data-i="close">&#10005;</button>
+  </div>
+  <main data-tauri-drag-region>
+    <div class="logo" id="logo">
+      <svg class="t" viewBox="0 0 64 64" aria-hidden="true">
+        <defs>
+          <linearGradient id="g" gradientUnits="userSpaceOnUse" x1="6" y1="16" x2="58" y2="48"><stop offset="0" stop-color="#F43F5E"/><stop offset="1" stop-color="#BE123C"/></linearGradient>
+          <mask id="k" maskUnits="userSpaceOnUse" x="-10" y="-10" width="84" height="84">
+            <rect x="-10" y="-10" width="84" height="84" fill="#fff"/>
+            <g fill="#000"><circle cx="22" cy="21" r="1.5"/><circle cx="22" cy="26.5" r="1.5"/><circle cx="22" cy="32" r="1.5"/><circle cx="22" cy="37.5" r="1.5"/><circle cx="22" cy="43" r="1.5"/>
+              <path d="M35 25 L46 32 L35 39 Z" stroke="#000" stroke-width="2.5" stroke-linejoin="round"/>
+              <rect x="11" y="24" width="6" height="2.4" rx="1.2"/><rect x="11" y="29" width="6" height="2.4" rx="1.2"/><rect x="11" y="34" width="4" height="2.4" rx="1.2"/></g>
+          </mask>
+        </defs>
+        <g transform="rotate(-10 32 32)"><path d="M10 16H54a4 4 0 0 1 4 4V27a5 5 0 0 0 0 10V44a4 4 0 0 1-4 4H10a4 4 0 0 1-4-4V37a5 5 0 0 0 0-10V20a4 4 0 0 1 4-4Z" fill="url(#g)" mask="url(#k)"/></g>
+      </svg>
+      <span class="badge" id="badge"></span>
+    </div>
+
+    <section class="screen on" id="s-welcome">
+      <h1>Media<b>Manager</b></h1>
+      <p class="sub" data-i="tagline"></p>
+      <div class="chips">
+        <span class="chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 17l3-4 2 2 3-4"/></svg><span data-i="c1"></span></span>
+        <span class="chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h6"/></svg><span data-i="c2"></span></span>
+        <span class="chip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 10.5a2 2 0 1 0 0 3M16 10.5a2 2 0 1 0 0 3"/></svg><span data-i="c3"></span></span>
+      </div>
+      <button class="cta" id="go" data-i="install"></button>
+      <div class="meta" id="meta">&nbsp;</div>
+    </section>
+
+    <section class="screen" id="s-install">
+      <h1 id="inst-title" data-i="installing"></h1>
+      <p class="sub" data-i="seconds"></p>
+      <div class="progress"><i id="bar"></i></div>
+      <div class="pct" id="pct">0 %</div>
+    </section>
+
+    <section class="screen" id="s-done">
+      <h1 data-i="ready"></h1>
+      <p class="sub" style="margin-bottom:26px" data-i="readyText"></p>
+      <button class="cta ac" id="open" data-i="open"></button>
+      <div class="note" data-i="shortcut"></div>
+    </section>
+
+    <section class="screen" id="s-uninstall">
+      <h1 data-i="unTitle"></h1>
+      <p class="sub" data-i="unText"></p>
+      <label class="keep"><input type="checkbox" id="wipe" /><span><span data-i="wipe"></span><small data-i="wipeHint"></small></span></label>
+      <div class="acts"><button class="cta ghost" id="un-cancel" data-i="cancel"></button><button class="cta ac" id="un-go" data-i="unGo"></button></div>
+    </section>
+
+    <section class="screen" id="s-undone">
+      <h1 data-i="unDone"></h1>
+      <p class="sub" style="margin-bottom:26px" data-i="unDoneText"></p>
+      <button class="cta" id="un-close" data-i="closeBtn"></button>
+    </section>
+
+    <section class="screen" id="s-error">
+      <h1 data-i="oops"></h1>
+      <div class="err-msg" id="err"></div>
+      <button class="cta" id="retry" data-i="retry"></button>
+    </section>
+  </main>
+
+<script>
+  // textes en français ou en anglais selon la langue de Windows
+  const FR = (navigator.language || "fr").toLowerCase().startsWith("fr");
+  const TXT = FR ? {
+    minimize: "Réduire", close: "Fermer",
+    tagline: "Tes films et séries, rangés et complets — pour Jellyfin, Plex, Kodi ou Emby.",
+    c1: "Affiches", c2: "Fiches", c3: "Sous-titres", install: "Installer", update: "Mettre à jour",
+    installing: "Installation…", updating: "Mise à jour…", seconds: "Ça ne prend que quelques secondes.",
+    ready: "C'est prêt", readyText: "MediaManager est installé. Les prochaines mises à jour se feront toutes seules.",
+    open: "Ouvrir MediaManager", shortcut: "Raccourci ajouté au menu Démarrer", oops: "Oups", retry: "Réessayer",
+    version: "Version", mb: "Mo", willClose: "MediaManager sera fermé",
+    unTitle: "Désinstaller MediaManager", unText: "L'appli est retirée de ce PC. Tes films, séries, fiches et images restent où ils sont.",
+    wipe: "Supprimer aussi mes réglages", wipeHint: "Clés, dossiers, historique. Laisse décoché pour tout retrouver si tu réinstalles.",
+    cancel: "Annuler", closeBtn: "Fermer", unGo: "Désinstaller", uninstalling: "Désinstallation…", unDone: "C'est fait", unDoneText: "MediaManager a été désinstallé. À bientôt !",
+  } : {
+    minimize: "Minimize", close: "Close",
+    tagline: "Your movies and TV shows, organized and complete — for Jellyfin, Plex, Kodi or Emby.",
+    c1: "Artwork", c2: "NFO files", c3: "Subtitles", install: "Install", update: "Update",
+    installing: "Installing…", updating: "Updating…", seconds: "It only takes a few seconds.",
+    ready: "All set", readyText: "MediaManager is installed. Future updates will install by themselves.",
+    open: "Open MediaManager", shortcut: "Shortcut added to the Start menu", oops: "Oops", retry: "Try again",
+    version: "Version", mb: "MB", willClose: "MediaManager will be closed",
+    unTitle: "Uninstall MediaManager", unText: "The app is removed from this PC. Your movies, shows, NFO files and artwork stay where they are.",
+    wipe: "Also delete my settings", wipeHint: "Keys, folders, history. Leave unticked to get everything back if you reinstall.",
+    cancel: "Cancel", closeBtn: "Close", unGo: "Uninstall", uninstalling: "Uninstalling…", unDone: "Done", unDoneText: "MediaManager has been uninstalled. See you soon!",
+  };
+  document.documentElement.lang = FR ? "fr" : "en";
+  document.title = FR ? "Installer MediaManager" : "Install MediaManager";
+  document.querySelectorAll("[data-i]").forEach((el) => {
+    const k = el.dataset.i;
+    if (el.tagName === "BUTTON" && (k === "minimize" || k === "close")) el.title = TXT[k]; else el.textContent = TXT[k];
+  });
+
+  // hors de l'appli (aperçu dans un navigateur) : faux moteur de démonstration
+  const T = window.__TAURI__ ?? {
+    core: { invoke: (cmd) => cmd === "info" ? Promise.resolve({ version: "0.1.43", installed: false, sizeMb: 4.1, running: false, mode: location.search.includes("uninstall") ? "uninstall" : "install" })
+      : cmd === "uninstall" ? new Promise((r) => setTimeout(r, 2500))
+      : cmd === "install" ? new Promise((r) => setTimeout(r, 3500)) : Promise.resolve() },
+    window: { getCurrentWindow: () => ({ minimize() {}, close() {} }) },
+  };
+  const { invoke } = T.core;
+  const win = T.window.getCurrentWindow();
+  const $ = (id) => document.getElementById(id);
+  const show = (id) => document.querySelectorAll(".screen").forEach((s) => s.classList.toggle("on", s.id === id));
+  const ICON_OK = '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  const ICON_ERR = '<svg viewBox="0 0 24 24"><path d="M12 6v8M12 18h.01" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"/></svg>';
+  let installing = false;
+
+  $("min").onclick = () => win.minimize();
+  $("close").onclick = () => { if (!installing) win.close(); };
+
+  invoke("info").then((i) => {
+    if (i.mode === "uninstall") { document.title = TXT.unTitle; show("s-uninstall"); return; }
+    if (i.installed) { $("go").textContent = TXT.update; $("inst-title").textContent = TXT.updating; }
+    $("meta").textContent = `${TXT.version} ${i.version} · ${i.sizeMb} ${TXT.mb}` + (i.running ? ` · ${TXT.willClose}` : "");
+  });
+
+  async function run() {
+    installing = true;
+    $("close").disabled = true;
+    show("s-install");
+    $("logo").className = "logo spin";
+    let p = 0;
+    const tick = setInterval(() => {
+      p += (92 - p) * 0.08;
+      $("bar").style.width = p + "%";
+      $("pct").textContent = Math.round(p) + " %";
+    }, 120);
+    try {
+      await invoke("install");
+      clearInterval(tick);
+      $("bar").style.width = "100%";
+      $("pct").textContent = "100 %";
+      await new Promise((r) => setTimeout(r, 450));
+      $("logo").className = "logo done";
+      $("badge").innerHTML = ICON_OK;
+      show("s-done");
+    } catch (e) {
+      clearInterval(tick);
+      $("logo").className = "logo err";
+      $("badge").innerHTML = ICON_ERR;
+      $("err").textContent = String(e);
+      show("s-error");
+    } finally {
+      installing = false;
+      $("close").disabled = false;
+    }
+  }
+
+  $("go").onclick = run;
+  $("un-cancel").onclick = () => win.close();
+  $("un-close").onclick = () => win.close();
+  $("un-go").onclick = async () => {
+    installing = true;
+    $("close").disabled = true;
+    $("inst-title").textContent = TXT.uninstalling;
+    document.querySelector("#s-install .sub").textContent = TXT.seconds;
+    show("s-install");
+    $("logo").className = "logo spin";
+    let p = 0;
+    const tick = setInterval(() => { p += (92 - p) * 0.1; $("bar").style.width = p + "%"; $("pct").textContent = Math.round(p) + " %"; }, 120);
+    try {
+      await invoke("uninstall", { deleteData: $("wipe").checked });
+      clearInterval(tick);
+      $("bar").style.width = "100%"; $("pct").textContent = "100 %";
+      await new Promise((r) => setTimeout(r, 400));
+      $("logo").className = "logo done"; $("badge").innerHTML = ICON_OK;
+      show("s-undone");
+    } catch (e) {
+      clearInterval(tick);
+      $("logo").className = "logo err"; $("badge").innerHTML = ICON_ERR;
+      $("err").textContent = String(e); $("retry").style.display = "none";
+      show("s-error");
+    } finally { installing = false; $("close").disabled = false; }
+  };
+  $("retry").onclick = () => { $("logo").className = "logo"; $("badge").innerHTML = ""; run(); };
+  $("open").onclick = async () => {
+    try { await invoke("launch"); win.close(); } catch (e) { $("err").textContent = String(e); show("s-error"); }
+  };
+</script>
+</body>
+</html>

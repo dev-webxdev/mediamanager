@@ -1,0 +1,20 @@
+[package]
+name = "mediamanager-installer"
+version = "0.1.0"
+description = "Installateur de MediaManager"
+edition = "2021"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+# custom-protocol : l'interface (dossier ui) est intégrée à l'exécutable
+tauri = { version = "2", features = ["custom-protocol"] }
+serde = { version = "1", features = ["derive"] }
+
+[profile.release]
+# compilation rapide : pas de LTO (plusieurs minutes gagnées, sans effet visible sur une appli qui attend surtout le réseau)
+opt-level = 3
+lto = false
+codegen-units = 16
+strip = true

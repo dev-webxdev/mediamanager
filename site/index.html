@@ -1,0 +1,300 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title data-fr="MediaManager — Tes films et séries, rangés et complétés pour Jellyfin, Plex, Kodi et Emby" data-en="MediaManager — Your movies and TV shows, organized and completed for Jellyfin, Plex, Kodi and Emby">MediaManager</title>
+<meta name="description" content="Application Windows gratuite qui identifie, complète, renomme et range automatiquement tes films et séries pour Jellyfin, Plex, Kodi et Emby. Alternative simple à tinyMediaManager.">
+<meta property="og:title" content="MediaManager">
+<meta property="og:description" content="Tes films et séries, rangés et complétés pour Jellyfin, Plex, Kodi et Emby. Gratuit.">
+<meta property="og:image" content="img/accueil-fr.jpg">
+<link rel="icon" type="image/png" href="img/icone.png">
+<link rel="stylesheet" href="site.css">
+<script src="site.js"></script>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <linearGradient id="lg" gradientUnits="userSpaceOnUse" x1="6" y1="16" x2="58" y2="48"><stop offset="0" stop-color="#F43F5E"/><stop offset="1" stop-color="#BE123C"/></linearGradient>
+    <mask id="lm" maskUnits="userSpaceOnUse" x="-10" y="-10" width="84" height="84">
+      <rect x="-10" y="-10" width="84" height="84" fill="#fff"/>
+      <g fill="#000"><circle cx="22" cy="21" r="1.5"/><circle cx="22" cy="26.5" r="1.5"/><circle cx="22" cy="32" r="1.5"/><circle cx="22" cy="37.5" r="1.5"/><circle cx="22" cy="43" r="1.5"/>
+        <path d="M35 25 L46 32 L35 39 Z" stroke="#000" stroke-width="2.5" stroke-linejoin="round"/>
+        <rect x="11" y="24" width="6" height="2.4" rx="1.2"/><rect x="11" y="29" width="6" height="2.4" rx="1.2"/><rect x="11" y="34" width="4" height="2.4" rx="1.2"/></g>
+    </mask>
+    <symbol id="logo" viewBox="0 0 64 64"><g transform="rotate(-10 32 32)"><path d="M10 16H54a4 4 0 0 1 4 4V27a5 5 0 0 0 0 10V44a4 4 0 0 1-4 4H10a4 4 0 0 1-4-4V37a5 5 0 0 0 0-10V20a4 4 0 0 1 4-4Z" fill="url(#lg)" mask="url(#lm)"/></g></symbol>
+  </defs>
+</svg>
+
+<header class="top">
+  <a class="brand" href="#"><svg><use href="#logo"/></svg><span>Media<b>Manager</b></span></a>
+  <nav class="menu">
+    <a href="#fonctions"><span data-fr>Fonctions</span><span data-en>Features</span></a>
+    <a href="#video"><span data-fr>Vidéo</span><span data-en>Video</span></a>
+    <a href="#comparatif"><span data-fr>Comparatif</span><span data-en>Comparison</span></a>
+    <a href="nouveautes.html"><span data-fr>Nouveautés</span><span data-en>What's new</span></a>
+    <a href="#faq">FAQ</a>
+  </nav>
+  <span class="sp"></span>
+  <div class="lang"><button data-l="fr">FR</button><button data-l="en">EN</button></div>
+  <a class="btn ac sm" href="#telecharger"><span data-fr>Télécharger</span><span data-en>Download</span></a>
+</header>
+
+<section class="hero">
+  <div class="wall" aria-hidden="true"><img src="img/affiches/01.jpg" alt="" loading="eager"><img src="img/affiches/02.jpg" alt="" loading="eager"><img src="img/affiches/03.jpg" alt="" loading="eager"><img src="img/affiches/04.jpg" alt="" loading="eager"><img src="img/affiches/05.jpg" alt="" loading="eager"><img src="img/affiches/06.jpg" alt="" loading="eager"><img src="img/affiches/07.jpg" alt="" loading="eager"><img src="img/affiches/08.jpg" alt="" loading="eager"><img src="img/affiches/09.jpg" alt="" loading="eager"><img src="img/affiches/10.jpg" alt="" loading="eager"><img src="img/affiches/11.jpg" alt="" loading="eager"><img src="img/affiches/12.jpg" alt="" loading="eager"><img src="img/affiches/13.jpg" alt="" loading="eager"><img src="img/affiches/14.jpg" alt="" loading="eager"><img src="img/affiches/15.jpg" alt="" loading="eager"><img src="img/affiches/16.jpg" alt="" loading="eager"><img src="img/affiches/17.jpg" alt="" loading="eager"><img src="img/affiches/18.jpg" alt="" loading="eager"><img src="img/affiches/19.jpg" alt="" loading="eager"><img src="img/affiches/20.jpg" alt="" loading="eager"><img src="img/affiches/21.jpg" alt="" loading="eager"><img src="img/affiches/22.jpg" alt="" loading="eager"><img src="img/affiches/23.jpg" alt="" loading="eager"><img src="img/affiches/24.jpg" alt="" loading="eager"><img src="img/affiches/25.jpg" alt="" loading="eager"><img src="img/affiches/26.jpg" alt="" loading="eager"><img src="img/affiches/27.jpg" alt="" loading="eager"><img src="img/affiches/28.jpg" alt="" loading="eager"><img src="img/affiches/29.jpg" alt="" loading="eager"><img src="img/affiches/30.jpg" alt="" loading="eager"><img src="img/affiches/31.jpg" alt="" loading="eager"><img src="img/affiches/32.jpg" alt="" loading="eager"><img src="img/affiches/33.jpg" alt="" loading="eager"><img src="img/affiches/34.jpg" alt="" loading="eager"><img src="img/affiches/35.jpg" alt="" loading="eager"><img src="img/affiches/36.jpg" alt="" loading="eager"><img src="img/affiches/01.jpg" alt="" loading="eager"><img src="img/affiches/02.jpg" alt="" loading="eager"><img src="img/affiches/03.jpg" alt="" loading="eager"><img src="img/affiches/04.jpg" alt="" loading="eager"><img src="img/affiches/05.jpg" alt="" loading="eager"><img src="img/affiches/06.jpg" alt="" loading="eager"><img src="img/affiches/07.jpg" alt="" loading="eager"><img src="img/affiches/08.jpg" alt="" loading="eager"><img src="img/affiches/09.jpg" alt="" loading="eager"><img src="img/affiches/10.jpg" alt="" loading="eager"><img src="img/affiches/11.jpg" alt="" loading="eager"><img src="img/affiches/12.jpg" alt="" loading="eager"><img src="img/affiches/13.jpg" alt="" loading="eager"><img src="img/affiches/14.jpg" alt="" loading="eager"><img src="img/affiches/15.jpg" alt="" loading="eager"><img src="img/affiches/16.jpg" alt="" loading="eager"><img src="img/affiches/17.jpg" alt="" loading="eager"><img src="img/affiches/18.jpg" alt="" loading="eager"><img src="img/affiches/19.jpg" alt="" loading="eager"><img src="img/affiches/20.jpg" alt="" loading="eager"><img src="img/affiches/21.jpg" alt="" loading="eager"><img src="img/affiches/22.jpg" alt="" loading="eager"><img src="img/affiches/23.jpg" alt="" loading="eager"><img src="img/affiches/24.jpg" alt="" loading="eager"><img src="img/affiches/25.jpg" alt="" loading="eager"><img src="img/affiches/26.jpg" alt="" loading="eager"><img src="img/affiches/27.jpg" alt="" loading="eager"><img src="img/affiches/28.jpg" alt="" loading="eager"><img src="img/affiches/29.jpg" alt="" loading="eager"><img src="img/affiches/30.jpg" alt="" loading="eager"><img src="img/affiches/31.jpg" alt="" loading="eager"><img src="img/affiches/32.jpg" alt="" loading="eager"><img src="img/affiches/33.jpg" alt="" loading="eager"><img src="img/affiches/34.jpg" alt="" loading="eager"><img src="img/affiches/35.jpg" alt="" loading="eager"><img src="img/affiches/36.jpg" alt="" loading="eager"></div>
+  <div class="wrap">
+    <div>
+    <div class="kicker"><i></i><span data-fr>Gratuit · Windows 10 / 11</span><span data-en>Free · Windows 10 / 11</span></div>
+    <h1 data-fr>Ta bibliothèque de films, <em>enfin rangée.</em></h1>
+    <h1 data-en>Your movie library, <em>finally sorted.</em></h1>
+    <p class="lead" data-fr>MediaManager reconnaît tes films et séries, crée les fiches, affiches et sous-titres, renomme et range tout — pour une bibliothèque parfaite dans Jellyfin, Plex, Kodi et Emby. Un clic, tu vérifies, c'est fait.</p>
+    <p class="lead" data-en>MediaManager recognizes your movies and TV shows, creates NFO files, artwork and subtitles, renames and organizes everything — for a perfect library in Jellyfin, Plex, Kodi and Emby. One click, you check, done.</p>
+    <div class="cta">
+      <a class="btn w" href="#telecharger"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg><span data-fr>Télécharger gratuitement</span><span data-en>Download for free</span></a>
+      <a class="btn g" href="#video"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l12.5-7.5z"/></svg><span data-fr>Voir la vidéo</span><span data-en>Watch the video</span></a>
+    </div>
+    <div class="cta-note"><span data-fr>Version</span><span data-en>Version</span> <span data-version>0.1</span> · <span data-fr>sans publicité, sans compte, sans collecte de données</span><span data-en>no ads, no account, no data collection</span></div>
+    <div class="players"><span>Jellyfin</span><span>Plex</span><span>Kodi</span><span>Emby</span><span>NAS Synology · QNAP</span></div>
+    </div>
+    <div class="frame"><div class="bar"><i></i><i></i><i></i></div><img alt="MediaManager" src="img/accueil-fr.jpg" data-src-fr="img/accueil-fr.jpg" data-src-en="img/accueil-en.jpg"></div>
+  </div>
+</section>
+
+<section class="s" id="telecharger" style="padding-top:8px">
+  <div class="wrap">
+    <div class="dl rv">
+      <div>
+        <div class="eyebrow"><span data-fr>Gratuit · Windows 10 / 11</span><span data-en>Free · Windows 10 / 11</span></div>
+        <h2 class="t" data-fr>Installe-le en 1 minute</h2><h2 class="t" data-en>Install it in 1 minute</h2>
+        <ol class="install">
+          <li><b data-fr>Télécharge l'installateur</b><b data-en>Download the installer</b>
+            <span data-fr>Le fichier « MediaManager-Installer » (environ 13 Mo).</span><span data-en>The “MediaManager-Installer” file (about 13 MB).</span></li>
+          <li><b data-fr>Ouvre-le</b><b data-en>Open it</b>
+            <span data-fr>Si Windows affiche « Windows a protégé votre ordinateur » : clique sur <u>Informations complémentaires</u>, puis <u>Exécuter quand même</u>. C'est normal pour une appli encore peu connue.</span>
+            <span data-en>If Windows shows “Windows protected your PC”: click <u>More info</u>, then <u>Run anyway</u>. That's normal for a still little-known app.</span></li>
+          <li><b data-fr>Laisse-toi guider</b><b data-en>Follow the guide</b>
+            <span data-fr>Choisis ta langue, colle ta clé gratuite TheMovieDB (l'appli explique comment l'obtenir) et indique tes dossiers.</span>
+            <span data-en>Pick your language, paste your free TheMovieDB key (the app explains how to get one) and choose your folders.</span></li>
+        </ol>
+        <div class="cta" style="margin-top:26px">
+          <a class="btn ac" data-download href="https://github.com/dev-webxdev/mediamanager-releases/releases/latest"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg><span data-fr>Télécharger pour Windows</span><span data-en>Download for Windows</span></a>
+        </div>
+        <p class="ver"><span data-fr>Version</span><span data-en>Version</span> <b data-version>—</b> · <span data-size>~13 Mo</span> · <a href="nouveautes.html" style="text-decoration:underline"><span data-fr>Nouveautés</span><span data-en>What's new</span></a></p>
+      </div>
+      <div>
+        <ul class="req">
+          <li><span data-fr>Windows 10 ou 11 (64 bits)</span><span data-en>Windows 10 or 11 (64-bit)</span></li>
+          <li><span data-fr>Tes films sur ton PC, un disque ou un NAS</span><span data-en>Your movies on your PC, a drive or a NAS</span></li>
+          <li><span data-fr>Jellyfin, Plex, Kodi ou Emby</span><span data-en>Jellyfin, Plex, Kodi or Emby</span></li>
+          <li><span data-fr>En français et en anglais</span><span data-en>In French and English</span></li>
+          <li><span data-fr>Mises à jour automatiques</span><span data-en>Automatic updates</span></li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="s" id="comment">
+  <div class="wrap">
+    <div class="eyebrow rv"><span data-fr>Comment ça marche</span><span data-en>How it works</span></div>
+    <h2 class="t rv" data-fr>Trois étapes, et c'est tout.</h2>
+    <h2 class="t rv" data-en>Three steps, that's it.</h2>
+    <div class="steps">
+      <div class="step rv"><span class="n">1</span>
+        <h3 data-fr>Indique tes dossiers</h3><h3 data-en>Pick your folders</h3>
+        <p data-fr>Sur ton PC ou ton NAS. L'appli trouve chaque film et série, même mal nommés.</p>
+        <p data-en>On your PC or your NAS. The app finds every movie and show, even badly named ones.</p></div>
+      <div class="step rv"><span class="n">2</span>
+        <h3 data-fr>Clique sur « Tout faire »</h3><h3 data-en>Click “Do it all”</h3>
+        <p data-fr>Identification, fiches NFO, images, sous-titres, renommage et rangement par genre et par saga.</p>
+        <p data-en>Identification, NFO files, artwork, subtitles, renaming and organizing by genre and collection.</p></div>
+      <div class="step rv"><span class="n">3</span>
+        <h3 data-fr>Tu vérifies, c'est rangé</h3><h3 data-en>You check, it's done</h3>
+        <p data-fr>Un aperçu avant chaque changement, et tout s'annule en un clic. Rien n'est perdu par erreur.</p>
+        <p data-en>A preview before every change, and everything can be undone in one click. Nothing is lost by mistake.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="s" id="fonctions" style="padding-top:0">
+  <div class="wrap">
+    <div class="slider rv" id="slider">
+      <div class="tabs" role="tablist">
+        <button class="on" data-i="0"><span data-fr>Comme Netflix</span><span data-en>Like Netflix</span></button>
+        <button data-i="1"><span data-fr>Fiches complètes</span><span data-en>Complete details</span></button>
+        <button data-i="2"><span data-fr>Tableau de bord</span><span data-en>Dashboard</span></button>
+      </div>
+      <div class="stage">
+        <button class="arr prev" aria-label="Précédent"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg></button>
+        <div class="view"><div class="track">
+          <div class="slide">
+            <div class="txt">
+              <h3 data-fr>Ta collection, belle comme Netflix.</h3><h3 data-en>Your collection, as beautiful as Netflix.</h3>
+              <p data-fr>Grande affiche à l'accueil, rangées par genre qui défilent, notes IMDb, Rotten Tomatoes et Metacritic, bandes-annonces à regarder ou télécharger. Grandes affiches, petites affiches ou liste.</p>
+              <p data-en>Big banner on the home page, scrolling rows by genre, IMDb, Rotten Tomatoes and Metacritic ratings, trailers to watch or download. Large posters, small posters or list.</p>
+            </div>
+            <div class="shot"><img alt="" src="img/films-fr.jpg" data-src-fr="img/films-fr.jpg" data-src-en="img/films-en.jpg"></div>
+          </div>
+          <div class="slide">
+            <div class="txt">
+              <h3 data-fr>Tout ce que ton lecteur attend.</h3><h3 data-en>Everything your player expects.</h3>
+              <p data-fr>Fiches NFO, affiches, fonds, logos, miniatures d'épisodes et sous-titres dans ta langue : Jellyfin, Plex, Kodi et Emby affichent tout. Tu peux modifier une fiche à la main et choisir tes images. Rien ne bouge sans ton accord.</p>
+              <p data-en>NFO files, posters, backdrops, logos, episode thumbnails and subtitles in your language: Jellyfin, Plex, Kodi and Emby show everything. Edit an item by hand and pick your artwork. Nothing moves without your approval.</p>
+            </div>
+            <div class="shot"><img alt="" src="img/fiche-zoom-fr.jpg" data-src-fr="img/fiche-zoom-fr.jpg" data-src-en="img/fiche-zoom-en.jpg"></div>
+          </div>
+          <div class="slide">
+            <div class="txt">
+              <h3 data-fr>Ta bibliothèque, d'un coup d'œil.</h3><h3 data-en>Your library at a glance.</h3>
+              <p data-fr>Espace disque libre, qualité de tes fichiers, place par genre, plus gros films et séries — et ce qui reste à faire.</p>
+              <p data-en>Free disk space, file quality, space by genre, biggest movies and shows — and what's left to do.</p>
+            </div>
+            <div class="shot"><img alt="" src="img/tableau-fr.jpg" data-src-fr="img/tableau-fr.jpg" data-src-en="img/tableau-en.jpg"></div>
+          </div>
+        </div></div>
+        <button class="arr next" aria-label="Suivant"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg></button>
+      </div>
+      <div class="dots"><i class="on"></i><i></i><i></i></div>
+    </div>
+    <script>
+    (function () {
+      const s = document.getElementById("slider"), track = s.querySelector(".track");
+      const tabs = s.querySelectorAll(".tabs button"), dots = s.querySelectorAll(".dots i"), n = tabs.length;
+      let i = 0, timer = null, pause = null;
+      function show(k) {
+        i = (k + n) % n;
+        track.style.transform = "translateX(" + (-100 * i) + "%)";
+        tabs.forEach((b, j) => b.classList.toggle("on", j === i));
+        dots.forEach((d, j) => d.classList.toggle("on", j === i));
+      }
+      function auto() { clearInterval(timer); timer = setInterval(() => show(i + 1), 6000); }
+      // Un clic arrête le défilement ; il reprend tout seul après 10 s sans clic.
+      function user(k) { show(k); clearInterval(timer); clearTimeout(pause); pause = setTimeout(auto, 10000); }
+      tabs.forEach((b) => b.addEventListener("click", () => user(+b.dataset.i)));
+      dots.forEach((d, j) => d.addEventListener("click", () => user(j)));
+      s.querySelector(".prev").addEventListener("click", () => user(i - 1));
+      s.querySelector(".next").addEventListener("click", () => user(i + 1));
+      let x0 = null;
+      track.addEventListener("touchstart", (e) => { x0 = e.touches[0].clientX; }, { passive: true });
+      track.addEventListener("touchend", (e) => { if (x0 === null) return; const dx = e.changedTouches[0].clientX - x0; if (Math.abs(dx) > 40) user(i + (dx < 0 ? 1 : -1)); x0 = null; });
+      auto();
+    })();
+    </script>
+
+    <div class="eyebrow rv" style="margin-top:56px"><span data-fr>Et aussi</span><span data-en>And also</span></div>
+    <h2 class="t rv" data-fr>L'entretien de ta collection, en automatique.</h2>
+    <h2 class="t rv" data-en>Your collection's upkeep, on autopilot.</h2>
+    <div class="grid">
+      <div class="card rv"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="7" height="16" rx="1.5"/><rect x="14" y="4" width="7" height="16" rx="1.5"/></svg></div>
+        <h4 data-fr>Sagas complètes</h4><h4 data-en>Complete collections</h4>
+        <p data-fr>Les films qui manquent dans tes sagas, et ceux qui vont sortir.</p><p data-en>Movies missing from your collections, and upcoming ones.</p></div>
+      <div class="card rv"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6" width="18" height="13" rx="2.5"/><path d="m8 2 4 4 4-4"/></svg></div>
+        <h4 data-fr>Épisodes manquants</h4><h4 data-en>Missing episodes</h4>
+        <p data-fr>Épisodes et saisons absents, et les prochains épisodes annoncés.</p><p data-en>Missing episodes and seasons, and announced upcoming episodes.</p></div>
+      <div class="card rv"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="7" y="3" width="13" height="15" rx="2"/><path d="M4 7v12a2 2 0 0 0 2 2h10"/></svg></div>
+        <h4 data-fr>Doublons</h4><h4 data-en>Duplicates</h4>
+        <p data-fr>Les copies en double, en gardant toujours la meilleure version.</p><p data-en>Duplicate copies, always keeping the best version.</p></div>
+      <div class="card rv"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5"/><path d="M4 20h16"/></svg></div>
+        <h4 data-fr>À remplacer</h4><h4 data-en>To upgrade</h4>
+        <p data-fr>Les films en 720p ou moins, de la plus faible qualité à la meilleure.</p><p data-en>Movies in 720p or lower, from worst to best quality.</p></div>
+      <div class="card rv"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></div>
+        <h4 data-fr>Tout s'annule</h4><h4 data-en>Everything can be undone</h4>
+        <p data-fr>Historique, corbeille et annulation de chaque action, même ancienne.</p><p data-en>History, trash and undo for every action, even old ones.</p></div>
+      <div class="card rv"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M7 12h10"/></svg></div>
+        <h4 data-fr>Détection automatique</h4><h4 data-en>Automatic detection</h4>
+        <p data-fr>Un film ajouté sur le NAS est repéré tout seul, sans relancer de scan.</p><p data-en>A movie added to the NAS is picked up by itself, no rescan needed.</p></div>
+      <div class="card rv"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/><path d="m9 10 2 2 4-4"/></svg></div>
+        <h4 data-fr>Jellyfin et Plex prévenus</h4><h4 data-en>Jellyfin and Plex notified</h4>
+        <p data-fr>Après chaque changement, ils actualisent leur bibliothèque tout de suite. Connexion en un clic, sans copier de clé.</p><p data-en>After every change, they refresh their library right away. One-click sign-in, no key to copy.</p></div>
+      <div class="card rv"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg></div>
+        <h4 data-fr>Clair ou sombre</h4><h4 data-en>Light or dark</h4>
+        <p data-fr>Un thème clair et un thème sombre, qui suivent Windows tout seuls si tu veux.</p><p data-en>A light theme and a dark theme, following Windows automatically if you like.</p></div>
+      <div class="card rv"><div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8 13s1.5 2 4 2 4-2 4-2"/><path d="M9 9h.01M15 9h.01"/></svg></div>
+        <h4 data-fr>Animés reconnus</h4><h4 data-en>Anime recognized</h4>
+        <p data-fr>Noms du type « [Groupe] Titre - 12 » et numérotation continue (épisode 1071) rangés dans les bonnes saisons.</p><p data-en>Names like “[Group] Title - 12” and absolute numbering (episode 1071) placed in the right seasons.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="s" id="video">
+  <div class="wrap">
+    <div class="eyebrow rv"><span data-fr>En 1 minute</span><span data-en>In 1 minute</span></div>
+    <h2 class="t rv" data-fr>Voir MediaManager en action.</h2><h2 class="t rv" data-en>See MediaManager in action.</h2>
+    <div class="video rv">
+      <video data-fr src="media/presentation-fr.mp4" poster="media/presentation-fr.jpg" controls preload="none" playsinline></video>
+      <video data-en src="media/presentation-en.mp4" poster="media/presentation-en.jpg" controls preload="none" playsinline></video>
+    </div>
+  </div>
+</section>
+
+<section class="s" id="comparatif">
+  <div class="wrap">
+    <div class="eyebrow rv"><span data-fr>Comparatif honnête</span><span data-en>Honest comparison</span></div>
+    <h2 class="t rv" data-fr>MediaManager ou tinyMediaManager ?</h2><h2 class="t rv" data-en>MediaManager or tinyMediaManager?</h2>
+    <p class="sub rv" data-fr>tinyMediaManager est un excellent outil, éprouvé depuis des années. MediaManager vise autre chose : tout faire en un clic, sans rien payer, avec une appli agréable.</p>
+    <p class="sub rv" data-en>tinyMediaManager is an excellent, long-proven tool. MediaManager aims for something else: do everything in one click, pay nothing, with a pleasant app.</p>
+    <div class="rv" style="overflow-x:auto">
+    <table class="cmp">
+      <thead><tr><th></th><th>MediaManager</th><th>tinyMediaManager</th></tr></thead>
+      <tbody>
+        <tr><td><span data-fr>Prix</span><span data-en>Price</span></td><td class="us y"><span data-fr>Gratuit, tout compris</span><span data-en>Free, everything included</span></td><td><span data-fr>Gratuit, ou PRO 12 €/an</span><span data-en>Free, or PRO €12/year</span></td></tr>
+        <tr><td><span data-fr>Identifier, fiches NFO, images, renommer</span><span data-en>Identify, NFO files, artwork, rename</span></td><td class="us y">✓</td><td class="y">✓</td></tr>
+        <tr><td><span data-fr>Modifier une fiche, choisir les images</span><span data-en>Edit an item, pick artwork</span></td><td class="us y">✓</td><td class="y">✓</td></tr>
+        <tr><td><span data-fr>Sous-titres, bandes-annonces, notes IMDb</span><span data-en>Subtitles, trailers, IMDb ratings</span></td><td class="us y"><span data-fr>✓ gratuit</span><span data-en>✓ free</span></td><td class="p"><span data-fr>PRO seulement</span><span data-en>PRO only</span></td></tr>
+        <tr><td><span data-fr>« Tout faire » en un clic, avec aperçu</span><span data-en>“Do it all” in one click, with preview</span></td><td class="us y">✓</td><td class="n">—</td></tr>
+        <tr><td><span data-fr>Annuler toute action, corbeille, historique</span><span data-en>Undo any action, trash, history</span></td><td class="us y">✓</td><td class="n">—</td></tr>
+        <tr><td><span data-fr>Sagas, films manquants, doublons, à remplacer</span><span data-en>Collections, missing movies, duplicates, upgrades</span></td><td class="us y">✓</td><td class="p"><span data-fr>En partie</span><span data-en>Partly</span></td></tr>
+        <tr><td><span data-fr>Rangement par genre et par saga</span><span data-en>Organize by genre and collection</span></td><td class="us y">✓</td><td class="n">—</td></tr>
+        <tr><td><span data-fr>Détection automatique des nouveaux fichiers</span><span data-en>Automatic detection of new files</span></td><td class="us y">✓</td><td class="n">—</td></tr>
+        <tr><td><span data-fr>Mac et Linux</span><span data-en>Mac and Linux</span></td><td class="us n"><span data-fr>Windows seulement</span><span data-en>Windows only</span></td><td class="y">✓</td></tr>
+        <tr><td><span data-fr>Animés (numérotation continue)</span><span data-en>Anime (absolute numbering)</span></td><td class="us y"><span data-fr>✓ via TMDB</span><span data-en>✓ via TMDB</span></td><td class="p"><span data-fr>PRO (AniDB)</span><span data-en>PRO (AniDB)</span></td></tr>
+        <tr><td><span data-fr>Sources TVDB, Trakt</span><span data-en>TVDB, Trakt sources</span></td><td class="us n">—</td><td class="p">PRO</td></tr>
+        <tr><td><span data-fr>Export de la liste, ligne de commande</span><span data-en>List export, command line</span></td><td class="us n">—</td><td class="y">✓</td></tr>
+      </tbody>
+    </table>
+    </div>
+    <p class="cmp-note rv"><span data-fr>Comparaison faite de bonne foi d'après le site de tinyMediaManager (vérifié en novembre 2026). tinyMediaManager est une marque de ses auteurs, sans lien avec MediaManager.</span><span data-en>Comparison made in good faith from the tinyMediaManager website (checked November 2026). tinyMediaManager is a trademark of its authors, not affiliated with MediaManager.</span></p>
+  </div>
+</section>
+
+
+
+<section class="s" id="faq">
+  <div class="wrap">
+    <div class="eyebrow rv">FAQ</div>
+    <h2 class="t rv" data-fr>Questions fréquentes</h2><h2 class="t rv" data-en>Frequently asked questions</h2>
+    <div class="faq">
+      <details class="rv"><summary><span data-fr>C'est vraiment gratuit ?</span><span data-en>Is it really free?</span></summary>
+        <p data-fr>Oui : pas de version payante, pas de publicité, pas de compte. Les services utilisés (TheMovieDB, OpenSubtitles, OMDb, Fanart.tv) proposent des clés gratuites.</p>
+        <p data-en>Yes: no paid version, no ads, no account. The services used (TheMovieDB, OpenSubtitles, OMDb, Fanart.tv) offer free keys.</p></details>
+      <details class="rv"><summary><span data-fr>Est-ce que ça peut abîmer mes fichiers ?</span><span data-en>Can it damage my files?</span></summary>
+        <p data-fr>Non. Les vidéos ne sont jamais modifiées : seuls leurs noms et dossiers changent, toujours après un aperçu. Chaque action peut être annulée, et une suppression (même d'un doublon) passe d'abord par une corbeille, annulable pendant 7 jours.</p>
+        <p data-en>No. Videos are never modified: only their names and folders change, always after a preview. Every action can be undone, and a deletion (even of a duplicate) goes to a trash first, which can be undone for 7 days.</p></details>
+      <details class="rv"><summary><span data-fr>Ça marche avec mon NAS ?</span><span data-en>Does it work with my NAS?</span></summary>
+        <p data-fr>Oui, avec tout dossier réseau accessible depuis Windows (Synology, QNAP, partage Windows…). Les nouveaux fichiers sont même détectés tout seuls.</p>
+        <p data-en>Yes, with any network folder reachable from Windows (Synology, QNAP, Windows share…). New files are even detected automatically.</p></details>
+      <details class="rv"><summary><span data-fr>Jellyfin, Plex, Kodi, Emby : lequel ?</span><span data-en>Jellyfin, Plex, Kodi, Emby: which one?</span></summary>
+        <p data-fr>Les quatre. Jellyfin, Kodi et Emby lisent directement les fiches NFO. Plex utilise les images et les noms de fichiers propres (et les NFO avec un module). En plus, MediaManager peut prévenir Jellyfin et Plex (l'un, l'autre ou les deux) pour qu'ils s'actualisent tout de suite après chaque changement.</p>
+        <p data-en>All four. Jellyfin, Kodi and Emby read the NFO files directly. Plex uses the artwork and clean file names (and NFO files with an add-on). On top of that, MediaManager can notify Jellyfin and Plex (either or both) so they refresh right after every change.</p></details>
+      <details class="rv"><summary><span data-fr>Et mon mot de passe Jellyfin ou Plex ?</span><span data-en>What about my Jellyfin or Plex password?</span></summary>
+        <p data-fr>L'appli ne le voit jamais. Pour Plex, tu te connectes sur le site officiel de Plex et tu cliques sur « Autoriser ». Pour Jellyfin, tu valides un code dans ta propre page Jellyfin. L'appli crée juste une clé « MediaManager », gardée sur ton PC, que tu peux supprimer quand tu veux. Sans connexion rapide, l'identifiant et le mot de passe Jellyfin servent une seule fois à créer la clé et ne sont jamais enregistrés.</p>
+        <p data-en>The app never sees it. For Plex, you sign in on the official Plex website and click “Allow”. For Jellyfin, you confirm a code in your own Jellyfin page. The app just creates a “MediaManager” key, kept on your PC, which you can delete anytime. Without Quick Connect, the Jellyfin user name and password are used once to create the key and are never saved.</p></details>
+      <details class="rv"><summary><span data-fr>Et mes données personnelles ?</span><span data-en>What about my personal data?</span></summary>
+        <p data-fr>Rien de personnel n'est collecté : pas de serveur, pas de compte. Juste un signal anonyme d'utilisation (la version de l'appli), que tu peux couper. Tout le reste reste sur ton PC. <a href="confidentialite.html" style="text-decoration:underline">Politique de confidentialité</a>.</p>
+        <p data-en>Nothing personal is collected: no server, no account. Just an anonymous usage signal (the app version), which you can turn off. Everything else stays on your PC. <a href="confidentialite.html" style="text-decoration:underline">Privacy policy</a>.</p></details>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <a class="brand" href="#" style="font-size:16px"><svg style="width:24px;height:24px"><use href="#logo"/></svg><span>Media<b>Manager</b></span></a>
+    <span class="sp"></span>
+    <a href="nouveautes.html"><span data-fr>Nouveautés</span><span data-en>What's new</span></a>
+    <a href="confidentialite.html"><span data-fr>Confidentialité</span><span data-en>Privacy</span></a>
+    <a href="https://github.com/dev-webxdev/mediamanager-releases/releases"><span data-fr>Toutes les versions</span><span data-en>All releases</span></a>
+    <span>© 2026 WebxDev</span>
+  </div>
+</footer>
+</body>
+</html>

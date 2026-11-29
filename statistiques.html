@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MediaManager – Statistiques</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
+<style>
+  :root {
+    --bg: #000;
+    --card: #141414;
+    --card2: #1c1c1c;
+    --line: #2a2a2a;
+    --text: #f2f2f2;
+    --muted: #9a9a9a;
+    --accent: #f0435b;
+    --accent-soft: rgba(240, 67, 91, .15);
+    --radius: 8px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); }
+  body {
+    font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+    font-size: 15px; line-height: 1.5;
+  }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 28px 16px 60px; }
+  header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; margin-bottom: 24px; }
+  h1 { margin: 0; font-size: 26px; font-weight: 800; letter-spacing: -.02em; }
+  h1 span { color: var(--accent); }
+  .sub { color: var(--muted); font-size: 14px; margin-top: 2px; }
+  .actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  #updated { color: var(--muted); font-size: 13px; }
+  button {
+    font: inherit; font-weight: 600; cursor: pointer;
+    background: var(--accent); color: #fff; border: 0; border-radius: var(--radius);
+    padding: 9px 18px;
+  }
+  button:hover { filter: brightness(1.1); }
+  button:disabled { opacity: .5; cursor: default; }
+  h2 { font-size: 18px; margin: 34px 0 12px; font-weight: 700; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
+  .tile { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; }
+  .tile.main { border-color: var(--accent); background: linear-gradient(180deg, var(--accent-soft), var(--card) 70%); }
+  .tile .label { color: var(--muted); font-size: 13px; font-weight: 500; }
+  .tile .value { font-size: 40px; font-weight: 800; letter-spacing: -.03em; line-height: 1.1; margin: 6px 0 4px; font-variant-numeric: tabular-nums; }
+  .tile.main .value { color: var(--accent); }
+  .tile .hint { color: var(--muted); font-size: 12.5px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; }
+  .chart { display: flex; flex-direction: column; gap: 8px; }
+  .bar-row { display: grid; grid-template-columns: 70px 1fr 44px; align-items: center; gap: 10px; font-size: 13.5px; }
+  .bar-row .ver { color: var(--muted); font-variant-numeric: tabular-nums; }
+  .bar-track { background: var(--card2); border-radius: 4px; height: 20px; overflow: hidden; }
+  .bar { background: var(--accent); height: 100%; border-radius: 4px; min-width: 2px; }
+  .bar-row .num { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { padding: 10px 12px; text-align: left; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  th { color: var(--muted); font-weight: 600; font-size: 12.5px; text-transform: uppercase; letter-spacing: .04em; }
+  td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
+  tr:last-child td { border-bottom: 0; }
+  tfoot td { font-weight: 700; border-top: 2px solid var(--line); }
+  .tag { display: inline-block; font-size: 11px; font-weight: 700; color: var(--accent); background: var(--accent-soft); border-radius: 4px; padding: 1px 6px; margin-left: 6px; }
+  .info { background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: var(--radius); padding: 16px 18px; color: #d6d6d6; }
+  .info ul { margin: 6px 0 0; padding-left: 20px; }
+  .info li { margin: 4px 0; }
+  details { margin-top: 18px; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 18px; }
+  summary { cursor: pointer; color: var(--muted); font-weight: 600; }
+  details table { margin-top: 10px; font-size: 13px; }
+  .state { text-align: center; padding: 60px 16px; color: var(--muted); }
+  .error { background: var(--card); border: 1px solid var(--accent); border-radius: var(--radius); padding: 24px; text-align: center; }
+  .error p { margin: 0 0 14px; }
+  .hidden { display: none !important; }
+  @media (max-width: 560px) {
+    .tile .value { font-size: 34px; }
+    h1 { font-size: 22px; }
+    th, td { padding: 8px 8px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Media<span>Manager</span> · Statistiques</h1>
+      <div class="sub">Téléchargements de l'application, d'après GitHub</div>
+    </div>
+    <div class="actions">
+      <label style="font-size:13px;color:#b8b8b8;display:flex;align-items:center;gap:6px">Retirer mes tests
+        <input id="mine" type="number" min="0" value="0" style="width:64px;background:#141414;color:#fff;border:1px solid rgba(255,255,255,.15);border-radius:6px;padding:4px 6px;font:inherit"></label>
+      <span id="updated"></span>
+      <button id="refresh" type="button">Actualiser</button>
+    </div>
+  </header>
+
+  <div id="loading" class="state">Chargement des chiffres…</div>
+
+  <div id="error" class="error hidden">
+    <p id="error-msg"></p>
+    <button id="retry" type="button">Réessayer</button>
+  </div>
+
+  <main id="content" class="hidden">
+    <div class="tiles">
+      <div class="tile main">
+        <div class="label">Téléchargements (total)</div>
+        <div class="value" id="t-installs">–</div>
+        <div class="hint">Installateur téléchargé (pas forcément installé)</div>
+      </div>
+      <div class="tile">
+        <div class="label">Téléchargements (30 derniers jours)</div>
+        <div class="value" id="t-installs30">–</div>
+        <div class="hint">Estimation : versions publiées depuis moins de 30 jours</div>
+      </div>
+      <div class="tile">
+        <div class="label">Mises à jour installées</div>
+        <div class="value" id="t-updates">–</div>
+        <div class="hint">Par des utilisateurs qui avaient déjà l'application</div>
+      </div>
+      <div class="tile">
+        <div class="label">Vérifications de mise à jour</div>
+        <div class="value" id="t-checks">–</div>
+        <div class="hint" id="t-checks-hint">Sur la dernière version</div>
+      </div>
+    </div>
+
+    <h2>Téléchargements par version</h2>
+    <div class="card"><div class="chart" id="chart"></div></div>
+
+    <h2>Détail par version</h2>
+    <div class="card table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Version</th>
+            <th>Publiée le</th>
+            <th class="n">Installations</th>
+            <th class="n">Mises à jour</th>
+            <th class="n">Vérifications</th>
+          </tr>
+        </thead>
+        <tbody id="rows"></tbody>
+        <tfoot id="foot"></tfoot>
+      </table>
+    </div>
+
+    <h2>Comment lire ces chiffres</h2>
+    <div class="info">
+      <ul>
+        <li><strong>Installations</strong> : nombre de fois où l'installateur a été téléchargé depuis le site. C'est le chiffre principal.</li>
+        <li><strong>Mises à jour</strong> : nombre de fois où l'application, déjà installée chez quelqu'un, s'est mise à jour toute seule vers cette version.</li>
+        <li><strong>Vérifications</strong> : à chaque ouverture, l'application regarde s'il existe une nouvelle version. Ce chiffre donne une <em>idée</em> de l'utilisation, mais ce n'est <strong>pas</strong> un nombre de personnes : une même personne qui ouvre l'application 10 fois compte 10 fois.</li>
+        <li>GitHub donne seulement un total de téléchargements par fichier : impossible de savoir combien de <strong>personnes différentes</strong>, ni de quel <strong>pays</strong> elles viennent.</li>
+        <li>Les chiffres comprennent aussi <strong>vos propres tests</strong> (téléchargements et mises à jour faits par vous).</li>
+        <li>« 30 derniers jours » est une estimation : on additionne les installations des versions publiées depuis moins de 30 jours.</li>
+      </ul>
+    </div>
+
+    <details>
+      <summary>Détails techniques</summary>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Version</th><th>Fichier</th><th class="n">Téléchargements</th></tr></thead>
+          <tbody id="tech"></tbody>
+        </table>
+      </div>
+    </details>
+  </main>
+</div>
+
+<script>
+(function () {
+  var API = "https://api.github.com/repos/dev-webxdev/mediamanager/releases?per_page=100";
+  var $ = function (id) { return document.getElementById(id); };
+  var fmtNum = new Intl.NumberFormat("fr-FR");
+  var fmtDate = new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "long", year: "numeric" });
+  var fmtTime = new Intl.DateTimeFormat("fr-FR", { hour: "2-digit", minute: "2-digit" });
+
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+
+  function kind(name) {
+    if (/^MediaManager-Installer_.*\.exe$/i.test(name)) return "install";
+    if (name === "mediamanager.exe") return "update";
+    if (name === "latest.json") return "check";
+    return "tech";
+  }
+
+  function show(which) {
+    $("loading").classList.toggle("hidden", which !== "loading");
+    $("error").classList.toggle("hidden", which !== "error");
+    $("content").classList.toggle("hidden", which !== "content");
+  }
+
+  function fail(msg) {
+    $("error-msg").textContent = msg;
+    show("error");
+  }
+
+  function load() {
+    $("refresh").disabled = true;
+    if ($("content").classList.contains("hidden")) show("loading");
+    fetch(API, { headers: { "Accept": "application/vnd.github+json" }, cache: "no-store" })
+      .then(function (res) {
+        if (res.status === 403 || res.status === 429) {
+          var reset = res.headers.get("x-ratelimit-reset");
+          var when = reset ? " Réessayez après " + fmtTime.format(new Date(reset * 1000)) + "." : " Réessayez dans un moment.";
+          throw new Error("GitHub limite le nombre de consultations par heure, et la limite est atteinte." + when);
+        }
+        if (!res.ok) throw new Error("GitHub a répondu avec une erreur (code " + res.status + "). Réessayez dans un moment.");
+        return res.json();
+      })
+      .then(render)
+      .catch(function (e) {
+        var msg = (e && e.message && !/fetch|network|Load failed/i.test(e.message))
+          ? e.message
+          : "Impossible de joindre GitHub. Vérifiez votre connexion Internet, puis réessayez.";
+        fail(msg);
+      })
+      .then(function () { $("refresh").disabled = false; });
+  }
+
+  var lastData = null;
+  function render(data) {
+    if (!Array.isArray(data)) throw new Error("La réponse de GitHub est inattendue. Réessayez dans un moment.");
+    lastData = data;
+    var releases = data.filter(function (r) { return !r.draft; }).map(function (r) {
+      var v = { tag: r.tag_name, date: new Date(r.published_at || r.created_at), install: 0, update: 0, check: 0, assets: r.assets || [] };
+      v.assets.forEach(function (a) {
+        var k = kind(a.name);
+        if (k !== "tech") v[k] += a.download_count || 0;
+      });
+      return v;
+    }).sort(function (a, b) { return b.date - a.date; });
+
+    if (!releases.length) { fail("Aucune version publiée pour l'instant."); return; }
+
+    var now = Date.now(), d30 = 30 * 24 * 3600 * 1000;
+    var tot = { install: 0, update: 0, check: 0 }, inst30 = 0;
+    releases.forEach(function (r) {
+      tot.install += r.install; tot.update += r.update; tot.check += r.check;
+      if (now - r.date.getTime() <= d30) inst30 += r.install;
+    });
+    var latest = releases[0];
+
+    // « Retirer mes tests » : les téléchargements que tu as faits toi-même, retenus sur ce PC et soustraits
+    var mine = Math.max(0, parseInt($("mine").value, 10) || 0);
+    try { localStorage.setItem("mm-stats-mine", String(mine)); } catch (e) { /* stockage indisponible */ }
+    $("t-installs").textContent = fmtNum.format(Math.max(0, tot.install - mine));
+    $("t-installs30").textContent = fmtNum.format(inst30);
+    $("t-updates").textContent = fmtNum.format(tot.update);
+    $("t-checks").textContent = fmtNum.format(latest.check);
+    $("t-checks-hint").textContent = "Sur la dernière version (" + latest.tag + ") — pas un nombre de personnes";
+
+    // Bar chart (oldest first, reads like a timeline)
+    var max = Math.max.apply(null, releases.map(function (r) { return r.install; }).concat([1]));
+    $("chart").innerHTML = releases.slice().reverse().map(function (r) {
+      return '<div class="bar-row" title="' + esc(r.tag + " : " + r.install + " installation(s)") + '">' +
+        '<span class="ver">' + esc(r.tag) + '</span>' +
+        '<div class="bar-track"><div class="bar" style="width:' + (r.install / max * 100).toFixed(1) + '%"></div></div>' +
+        '<span class="num">' + fmtNum.format(r.install) + '</span></div>';
+    }).join("");
+
+    $("rows").innerHTML = releases.map(function (r, i) {
+      return "<tr><td>" + esc(r.tag) + (i === 0 ? '<span class="tag">dernière</span>' : "") + "</td>" +
+        "<td>" + esc(fmtDate.format(r.date)) + "</td>" +
+        '<td class="n">' + fmtNum.format(r.install) + "</td>" +
+        '<td class="n">' + fmtNum.format(r.update) + "</td>" +
+        '<td class="n">' + fmtNum.format(r.check) + "</td></tr>";
+    }).join("");
+    $("foot").innerHTML = "<tr><td>Total</td><td>" + releases.length + " version" + (releases.length > 1 ? "s" : "") + "</td>" +
+      '<td class="n">' + fmtNum.format(tot.install) + "</td>" +
+      '<td class="n">' + fmtNum.format(tot.update) + "</td>" +
+      '<td class="n">' + fmtNum.format(tot.check) + "</td></tr>";
+
+    $("tech").innerHTML = releases.map(function (r) {
+      return r.assets.map(function (a) {
+        return "<tr><td>" + esc(r.tag) + "</td><td>" + esc(a.name) + "</td><td class=\"n\">" + fmtNum.format(a.download_count || 0) + "</td></tr>";
+      }).join("");
+    }).join("");
+
+    $("updated").textContent = "Dernière mise à jour à " + fmtTime.format(new Date());
+    show("content");
+  }
+
+  $("refresh").addEventListener("click", load);
+  $("retry").addEventListener("click", load);
+  // « Retirer mes tests » : valeur retenue sur ce PC, re-calcul sans recharger GitHub
+  try { $("mine").value = String(parseInt(localStorage.getItem("mm-stats-mine"), 10) || 0); } catch (e) { /* rien */ }
+  $("mine").addEventListener("input", function () { if (lastData) render(lastData); });
+  load();
+})();
+</script>
+</body>
+</html>
