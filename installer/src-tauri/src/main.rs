@@ -210,7 +210,101 @@ fn launch() -> Result<(), String> {
     Command::new(installed_exe()).spawn().map(|_| ()).map_err(|e| format!("Impossible d'ouvrir MediaManager : {e}"))
 }
 
+// ───────────── WebView2 : le moteur d'affichage de Microsoft (Edge) ─────────────
+// Présent d'office sur Windows 11 et sur presque tous les Windows 10 à jour. L'installateur et l'appli
+// en ont besoin pour afficher leur fenêtre : s'il manque, on l'installe AVANT d'ouvrir la fenêtre.
+
+/// Identifiant de WebView2 chez Microsoft (même valeur pour tous les PC).
+const WEBVIEW2_ID: &str = "{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}";
+/// Petit installateur officiel de Microsoft (~2 Mo), qui télécharge la bonne version pour le PC.
+const WEBVIEW2_URL: &str = "https://go.microsoft.com/fwlink/p/?LinkId=2124703";
+
+/// Version de WebView2 lue dans une sortie de « reg query … /v pv » : absente, vide ou « 0.0.0.0 » = pas installé.
+fn webview2_version(out: &str) -> Option<String> {
+    parse_reg_value(out, "pv").filter(|v| !v.is_empty() && v != "0.0.0.0")
+}
+
+fn webview2_installed() -> bool {
+    [
+        format!(r"HKLM\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{WEBVIEW2_ID}"),
+        format!(r"HKLM\SOFTWARE\Microsoft\EdgeUpdate\Clients\{WEBVIEW2_ID}"),
+        format!(r"HKCU\Software\Microsoft\EdgeUpdate\Clients\{WEBVIEW2_ID}"),
+    ]
+    .iter()
+    .any(|key| {
+        hidden("reg").args(["query", key, "/v", "pv"]).output().ok().and_then(|o| webview2_version(&String::from_utf8_lossy(&o.stdout))).is_some()
+    })
+}
+
+#[cfg(windows)]
+#[link(name = "user32")]
+extern "system" {
+    fn MessageBoxW(hwnd: isize, text: *const u16, caption: *const u16, kind: u32) -> i32;
+}
+
+/// Petite fenêtre Windows classique (elle marche même sans WebView2). Renvoie true si OK est choisi.
+fn message(text: &str, ok_cancel: bool, error: bool) -> bool {
+    #[cfg(windows)]
+    {
+        let w = |s: &str| s.encode_utf16().chain(std::iter::once(0)).collect::<Vec<u16>>();
+        let kind = if ok_cancel { 0x1 } else { 0x0 } | if error { 0x10 } else { 0x40 };
+        // 1 = OK
+        unsafe { MessageBoxW(0, w(text).as_ptr(), w("Installer MediaManager").as_ptr(), kind) == 1 }
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (text, ok_cancel, error);
+        true
+    }
+}
+
+/// Télécharge l'installateur officiel de WebView2 (curl est intégré à Windows 10 et 11, PowerShell en secours).
+fn download_webview2() -> Option<PathBuf> {
+    let dest = std::env::temp_dir().join("MicrosoftEdgeWebview2Setup.exe");
+    let _ = std::fs::remove_file(&dest);
+    let ok = hidden("curl.exe").args(["-L", "-s", "-f", "-o"]).arg(&dest).arg(WEBVIEW2_URL).status().is_ok_and(|s| s.success());
+    if !ok {
+        let ps = format!("[Net.ServicePointManager]::SecurityProtocol='Tls12'; Invoke-WebRequest -UseBasicParsing -Uri '{WEBVIEW2_URL}' -OutFile '{}'", dest.display());
+        let _ = hidden("powershell").args(["-NoProfile", "-Command", &ps]).status();
+    }
+    dest.metadata().is_ok_and(|m| m.len() > 100_000).then_some(dest)
+}
+
+/// Vérifie WebView2 avant d'ouvrir la fenêtre. false : impossible de continuer (message déjà affiché).
+fn ensure_webview2() -> bool {
+    if webview2_installed() {
+        return true;
+    }
+    if !message(
+        "MediaManager a besoin d'un composant gratuit de Microsoft qui manque sur ce PC : WebView2 (le moteur d'affichage d'Edge).\n\nIl va être téléchargé et installé maintenant (environ 1 minute). Windows peut te demander une autorisation.",
+        true,
+        false,
+    ) {
+        return false;
+    }
+    match download_webview2() {
+        // « /install » : installation avec la petite fenêtre de progression de Microsoft
+        Some(setup) => {
+            let _ = Command::new(&setup).arg("/install").status();
+            let _ = std::fs::remove_file(&setup);
+        }
+        None => {
+            message("Le téléchargement de WebView2 n'a pas abouti. Vérifie ta connexion Internet, puis relance l'installateur.\n\nTu peux aussi l'installer toi-même : cherche « WebView2 Microsoft » sur Internet.", false, true);
+            return false;
+        }
+    }
+    if webview2_installed() {
+        return true;
+    }
+    message("WebView2 n'a pas pu être installé. Relance l'installateur, ou installe WebView2 depuis le site de Microsoft (cherche « WebView2 Microsoft »).", false, true);
+    false
+}
+
 fn main() {
+    // la désinstallation ne vérifie rien : l'appli installée avait forcément ce qu'il faut
+    if !uninstall_mode() && !ensure_webview2() {
+        return;
+    }
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![info, install, uninstall, launch])
         .build(tauri::generate_context!())
@@ -228,6 +322,14 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn webview2_is_detected_from_the_registry() {
+        let ok = "\r\nHKEY_LOCAL_MACHINE\\SOFTWARE\\WOW6432Node\\Microsoft\\EdgeUpdate\\Clients\\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}\r\n    pv    REG_SZ    131.0.2903.70\r\n\r\n";
+        assert_eq!(webview2_version(ok).as_deref(), Some("131.0.2903.70"));
+        assert_eq!(webview2_version(&ok.replace("131.0.2903.70", "0.0.0.0")), None, "désinstallé : Microsoft laisse 0.0.0.0");
+        assert_eq!(webview2_version("ERREUR : clé introuvable"), None);
+    }
 
     #[test]
     fn registry_value_is_read() {

@@ -8,6 +8,11 @@ export interface Release { version: string; date: string; items: Change[] }
 
 export const CHANGELOG: Release[] = [
   {
+    version: "1.0.3", date: "2026-11-30", items: [
+      { fr: "L'installateur vérifie que ton PC a tout ce qu'il faut : s'il manque le composant WebView2 de Microsoft (rare, vieux Windows 10), il l'installe tout seul avant de continuer.", en: "The installer checks that your PC has everything it needs: if Microsoft's WebView2 component is missing (rare, old Windows 10), it installs it automatically before continuing." },
+    ],
+  },
+  {
     version: "1.0.2", date: "2026-11-30", items: [
       { fr: "« Signaler un problème » s'ouvre tout de suite dans l'appli : plus besoin de compte GitHub, tu vois exactement ce qui part avant d'envoyer.", en: "“Report a problem” opens instantly inside the app: no GitHub account needed, and you see exactly what is sent before sending." },
     ],
