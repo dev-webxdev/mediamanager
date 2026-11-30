@@ -9,7 +9,7 @@ export interface Release { version: string; label?: Change; date: string; items:
 
 export const CHANGELOG: Release[] = [
   {
-    version: "1.1.0", date: "2026-11-30", items: [
+    version: "1.2.0", date: "2026-11-30", items: [
       { fr: "« Signaler un problème » marche de nouveau : ton message arrive directement, sans passer par GitHub.", en: "“Report a problem” works again: your message arrives directly, without going through GitHub." },
     ],
   },
