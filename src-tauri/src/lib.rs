@@ -236,8 +236,9 @@ fn windows_version() -> String {
     cmd.output().ok().map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).unwrap_or_default()
 }
 
-/// Service qui reçoit les messages du site et de l'appli (il les envoie par e-mail au développeur).
-const CONTACT_API: &str = "https://contact.webxdev.cloud/send";
+/// Les signalements arrivent dans la boîte de réception de l'admin du site MediaManager
+/// (même format que le formulaire « Un bug ? Une idée ? » du site).
+const CONTACT_API: &str = "https://mediamanager.webxdev.cloud/avis";
 
 /// « Signaler un problème » depuis l'appli : envoyé seulement quand l'utilisateur clique sur Envoyer,
 /// avec exactement ce qu'il a vu dans la fenêtre (le journal est déjà anonymisé et peut être retiré).
