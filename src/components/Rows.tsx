@@ -7,13 +7,12 @@ import { Ratings } from "./Ratings";
 const runtime = (m: number | null | undefined) => (m ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")}` : null);
 
 /** Grande bannière : image de fond, titre, infos, résumé et boutons. */
-export function Hero({ item, short, actions, children }: { item: MediaItem | null; short?: boolean; actions?: ReactNode; children?: ReactNode }) {
+export function Hero({ item, short, actions }: { item: MediaItem | null; short?: boolean; actions?: ReactNode }) {
   const bg = item ? img(item.backdropPath, "w1280") : null;
   const q = item?.media?.resolution;
   return (
     <section className={"hero" + (short ? " short" : "")}>
       <div className="hero-bg">{bg ? <img key={bg} src={bg} alt="" draggable={false} /> : <div className="hero-ph" />}</div>
-      {children}
       {item && (
         <div className="hero-in">
           <div className="hero-kind"><i />{item.kind === "tv" ? t("SÉRIE") : t("FILM")}</div>
@@ -56,7 +55,7 @@ export function Row({ title, count, onMore, children }: { title: string; count?:
 }
 
 /** Affiche dans une rangée (titre au survol). */
-export const PosterCard = memo(function PosterCard({ item, onOpen, attention, ribbon }: { item: MediaItem; onOpen: (id: string) => void; attention?: boolean; ribbon?: string }) {
+export const PosterCard = memo(function PosterCard({ item, onOpen, attention }: { item: MediaItem; onOpen: (id: string) => void; attention?: boolean }) {
   const src = img(item.posterPath, "w342");
   const q = item.media?.resolution;
   return (
@@ -65,7 +64,7 @@ export const PosterCard = memo(function PosterCard({ item, onOpen, attention, ri
       {q === "4K" && <span className="qb chip k4">4K</span>}
       {(q === "720p" || q === "SD") && <span className="qb chip low">{q}</span>}
       {attention && <span className="att" />}
-      {ribbon ? <span className="rib">{ribbon}</span> : isNew(item) ? <span className="rib">{t("NOUVEAU")}</span> : null}
+      {isNew(item) && <span className="rib">{t("NOUVEAU")}</span>}
       <span className="cap"><b>{displayTitle(item)}</b><small>{[displayYear(item), item.genres[0] && genreName(item.genres[0])].filter(Boolean).join(" · ")}</small></span>
     </button>
   );

@@ -39,7 +39,7 @@ export function Library(p: {
   /** grande bannière au-dessus (vue complète) */
   hero?: React.ReactNode;
   /** rangée d'affiches qui défile (vue « Par genre » en grandes affiches) */
-  renderRow: (title: string, list: MediaItem[]) => React.ReactNode;
+  renderRow: (title: string, list: MediaItem[], group: string) => React.ReactNode;
   kind: Kind;
   filter: Filter;
   setFilter: (f: Filter) => void;
@@ -146,7 +146,7 @@ export function Library(p: {
       )}
 
       {byGenre ? (
-        density === "big" ? <div className="rows-wrap">{groups.map(([g, list]) => p.renderRow(g === "À ranger" || g === "Autres" ? t(g) : genreName(g), list))}</div> :
+        density === "big" ? <div className="rows-wrap">{groups.map(([g, list]) => p.renderRow(g === "À ranger" || g === "Autres" ? t(g) : genreName(g), list, g))}</div> :
         groups.map(([g, list]) => (
           <section key={g} className="genre-sec">
             <h2>{g === "À ranger" || g === "Autres" ? t(g) : genreName(g)}<small>{list.length > 1 ? t("{n} films", { n: list.length }) : t("{n} film", { n: list.length })}</small></h2>

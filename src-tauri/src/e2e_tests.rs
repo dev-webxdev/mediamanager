@@ -7,6 +7,7 @@ use crate::models::{Kind, Library, MediaItem, Settings};
 use crate::rename::{self, Op, Plan};
 use crate::scanner::{self, DirMemo};
 use crate::state::AppState;
+use crate::util::LockExt;
 use crate::{duplicates, history, sagas, trash};
 use std::collections::{BTreeMap, HashMap};
 use std::hash::{Hash, Hasher};
@@ -280,7 +281,7 @@ fn load_state(sb: &Sandbox, st: Settings) -> AppState {
     let mut items = scan_all(&libs);
     identify(&mut items);
     {
-        let mut d = state.data.lock().unwrap();
+        let mut d = state.data.locked();
         d.settings = st;
         d.libraries = libs;
         d.items = items;
@@ -736,9 +737,11 @@ fn trash_items_then_undo_restores_everything() {
         moves.extend(trash::move_item_except(it, root, &stamp, &others).unwrap());
     }
     let after = snapshot(&sb.base);
-    assert!(!after.keys().any(|k| k.starts_with("Films/Heat (1995)/")), "film seul : dossier entier");
+    // film seul : seulement ses fichiers (le dossier « Extras » qui n'est pas à lui reste en place)
+    assert!(!after.keys().any(|k| k.starts_with("Films/Heat (1995)/Heat (1995)")), "fichiers du film partis");
+    assert!(after.contains_key("Films/Heat (1995)/Extras/Making of.mkv"), "le reste du dossier ne bouge pas");
     let t = format!("Films/{}/{stamp}/", trash::DIR);
-    assert!(after.contains_key(&format!("{t}Heat (1995)/Extras/Making of.mkv")));
+    assert!(after.contains_key(&format!("{t}Heat (1995)/Heat (1995)-trailer.mp4")));
     assert!(after.contains_key(&format!("{t}Amelie.2001.FRENCH.1080p.BluRay.x264.fr.srt")), "sous-titre parti avec son film");
     assert!(after.contains_key("Films/the.french.dispatch.2021.multi.2160p.mkv"), "les autres films de la racine restent");
     assert!(!after.contains_key("Séries/Trailer Park Boys/"));
@@ -925,7 +928,7 @@ fn genre_sort_never_moves_files_out_of_a_nested_library() {
     }
     // saga à cheval sur Films et Films\Kids : la bibliothèque Films ne sort pas le film de Kids
     {
-        let mut d = state.data.lock().unwrap();
+        let mut d = state.data.locked();
         for it in d.items.iter_mut().filter(|i| i.path.contains("Toy.Story") || i.path.contains("Blade.Runner")) {
             it.collection_id = Some(10194);
             it.collection_name = Some("Toy Story - Saga".into());

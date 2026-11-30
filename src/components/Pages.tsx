@@ -1,6 +1,6 @@
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { ReportModal } from "./ReportModal";
-import { exportSettingsFile, importSettingsFile } from "../backup";
+import { exportSettingsFile, restoreSettingsAndReload } from "../backup";
 import { useEffect, useRef, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { Kind, Library, Settings, api, builtin, ORGANIZE } from "../api";
@@ -8,19 +8,22 @@ import { IconCheck, IconFilm, IconFolder, IconPlus, IconTrash, IconTv, IconAlert
 import { setUiLang, t, uiLang, UiLang } from "../i18n";
 import { ThemeChoice, setThemeChoice, themeChoice } from "../theme";
 
+/** « Ajouter un dossier » : choix d'un ou plusieurs dossiers, ajoutés à la bibliothèque (Dossiers et premier démarrage). */
+export async function addLibraryFolders(kind: Kind, libraries: Library[], setLibraries: (l: Library[]) => void, notify: (m: string, ok?: boolean) => void) {
+  const dir = await open({ directory: true, multiple: true, title: kind === "movie" ? t("Dossier de films") : t("Dossier de séries") });
+  if (!dir) return;
+  let libs = libraries;
+  for (const d of Array.isArray(dir) ? dir : [dir]) {
+    try { libs = await api.addLibrary(d, kind); } catch (e) { notify(String(e), false); }
+  }
+  setLibraries(libs);
+}
+
 /* ─────────── Bibliothèques ─────────── */
 export function LibrariesPage({ libraries, setLibraries, onScan, notify }: {
   libraries: Library[]; setLibraries: (l: Library[]) => void; onScan: () => void; notify: (m: string, ok?: boolean) => void;
 }) {
-  const add = async (kind: Kind) => {
-    const dir = await open({ directory: true, multiple: true, title: kind === "movie" ? t("Dossier de films") : t("Dossier de séries") });
-    if (!dir) return;
-    let libs = libraries;
-    for (const d of Array.isArray(dir) ? dir : [dir]) {
-      try { libs = await api.addLibrary(d, kind); } catch (e) { notify(String(e), false); }
-    }
-    setLibraries(libs);
-  };
+  const add = (kind: Kind) => addLibraryFolders(kind, libraries, setLibraries, notify);
   const remove = async (l: Library) => {
     if (!window.confirm(t("Retirer « {path} » de MediaManager ?\n\nTes fichiers ne sont PAS supprimés, mais les identifications faites dans l'appli pour ce dossier seront oubliées.", { path: l.path }))) return;
     try { setLibraries(await api.removeLibrary(l.id)); } catch (e) { notify(String(e), false); }
@@ -149,7 +152,7 @@ function PlayerCard({ kind, name, c, update }: { kind: string; name: string; c: 
   useEffect(() => {
     if (c.enabled) return;
     run.current++;
-    setPlexWait(false); setQc(null); setServers(null);
+    setPlexWait(false); setQc(null); setServers(null); setQcStarting(false);
   }, [c.enabled]);
   // « Se connecter à Jellyfin » : identifiant et mot de passe gardés seulement dans cette fenêtre, le temps de créer la clé
   const [jf, setJf] = useState<{ open: boolean; user: string; pass: string; busy: boolean }>({ open: false, user: "", pass: "", busy: false });
@@ -172,7 +175,7 @@ function PlayerCard({ kind, name, c, update }: { kind: string; name: string; c: 
     setMsg(null); setJf((x) => ({ ...x, open: false })); setQcStarting(true);
     try {
       const s0 = await api.jellyfinQcStart(c.url);
-      if (stale()) return;
+      if (stale()) { setQcStarting(false); return; }
       setQc({ code: s0.code, page: s0.page });
       setQcStarting(false);
       await openUrl(s0.page);
@@ -259,7 +262,7 @@ function PlayerCard({ kind, name, c, update }: { kind: string; name: string; c: 
                 <div className="qc">
                   <span>{t("Dans la page Jellyfin qui vient de s'ouvrir, tape ce code puis valide :")}</span>
                   <b className="qc-code">{qc.code}</b>
-                  <span className="hint"><span className="spin" /> {t("En attente de ta validation dans Jellyfin…")} <button className="link" onClick={() => openUrl(qc.page)}>{t("Rouvrir la page")}</button></span>
+                  <span className="hint"><span className="spin" /> {t("En attente de ta validation dans Jellyfin…")} <button className="link" onClick={() => openUrl(qc.page).catch((e) => setMsg([String(e), false]))}>{t("Rouvrir la page")}</button></span>
                 </div>
               ) : !jf.open ? (
                 <div className="inline">
@@ -326,21 +329,34 @@ export function SettingsPage({ settings, onSave, notify, identified, busy, onRat
   const pending = useRef<Settings | null>(null);
   const saveRef = useRef({ onSave, notify });
   saveRef.current = { onSave, notify };
+  const savedTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => {
     if (!dirty) return;
     setSaved(false);
     pending.current = s;
     const timer = setTimeout(() => {
       pending.current = null;
-      onSave(s).then(() => { setSaved(true); setTimeout(() => setSaved(false), 2000); }).catch((e) => notify(String(e), false));
+      onSave(s).then(() => {
+        setSaved(true);
+        clearTimeout(savedTimer.current);
+        savedTimer.current = setTimeout(() => setSaved(false), 2000);
+      }).catch((e) => notify(String(e), false));
     }, 600);
     return () => clearTimeout(timer);
   }, [s]); // eslint-disable-line
   useEffect(() => () => {
+    clearTimeout(savedTimer.current);
     const p = pending.current;
     pending.current = null;
     if (p) saveRef.current.onSave(p).catch((e) => saveRef.current.notify(String(e), false));
   }, []);
+  // changer de langue recharge la page : la modification en attente est d'abord enregistrée
+  const changeLang = async (l: UiLang) => {
+    const p = pending.current;
+    pending.current = null;
+    if (p) { try { await onSave(p); } catch (e) { notify(String(e), false); } }
+    setUiLang(l);
+  };
 
   const testTmdb = async () => {
     setTmdbMsg([t("Test en cours…"), true]);
@@ -356,7 +372,7 @@ export function SettingsPage({ settings, onSave, notify, identified, busy, onRat
       <div className="section">
         <h3>{t("Langue de l'application")}</h3>
         <div className="field">
-          <select className="input" value={uiLang()} onChange={(e) => setUiLang(e.target.value as UiLang)}>
+          <select className="input" value={uiLang()} onChange={(e) => changeLang(e.target.value as UiLang)}>
             <option value="fr">Français</option>
             <option value="en">English</option>
           </select>
@@ -525,7 +541,7 @@ export function SettingsPage({ settings, onSave, notify, identified, busy, onRat
       <div className="report-box">
         <div><b>{t("Sauvegarde des réglages")}</b><span>{t("Clés, lecteurs, langues, noms de fichiers et bibliothèques dans un seul fichier, pour un nouveau PC ou une réinstallation. Il contient tes clés : garde-le pour toi.")}</span></div>
         <button className="btn" onClick={() => exportSettingsFile().then((ok) => ok && notify(t("Réglages sauvegardés"))).catch((e) => notify(String(e), false))}><IconDownload width={16} />{t("Sauvegarder")}</button>
-        <button className="btn" onClick={() => importSettingsFile().then((m) => { if (m) { notify(m); setTimeout(() => window.location.reload(), 1500); } }).catch((e) => notify(String(e), false))}><IconUndo width={16} />{t("Restaurer")}</button>
+        <button className="btn" onClick={() => restoreSettingsAndReload(notify)}><IconUndo width={16} />{t("Restaurer")}</button>
       </div>
       <div className="report-box">
         <div><b>{t("Un problème ? Une idée ?")}</b><span>{t("Écris-le directement ici, sans compte à créer. La version, Windows et la fin du journal (sans tes chemins, adresses ni clés) peuvent être joints : tu vois tout avant d'envoyer.")}</span></div>

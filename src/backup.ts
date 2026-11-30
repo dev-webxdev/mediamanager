@@ -20,3 +20,10 @@ export async function importSettingsFile(): Promise<string | null> {
   if (missing.length) m += " " + t("Dossiers introuvables sur ce PC (ajoute-les à la main) : {list}", { list: missing.join(", ") });
   return m;
 }
+
+/** « Restaurer » : restaure, prévient, puis recharge l'appli pour tout relire. */
+export function restoreSettingsAndReload(notify: (m: string, ok?: boolean) => void) {
+  importSettingsFile()
+    .then((m) => { if (m) { notify(m); setTimeout(() => window.location.reload(), 1500); } })
+    .catch((e) => notify(String(e), false));
+}

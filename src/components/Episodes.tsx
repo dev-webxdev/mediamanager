@@ -82,7 +82,7 @@ export function EpisodesPage({ data, busy, onAnalyze, onOpenItem, notify, onIgno
                   {showMissing(s) > 0 && <span className="badge err">{t("{n} manquant(s)", { n: showMissing(s) })}</span>}
                   <span className="spacer" />
                   <span style={{ color: "var(--faint)", fontSize: 12.5 }}>{t("{owned}/{aired} ép. diffusés", { owned: Math.min(s.owned, s.aired), aired: s.aired })}</span>
-                  <button className="btn ghost sm icon" title={t("Voir sur TheMovieDB")} onClick={() => openUrl(`https://www.themoviedb.org/tv/${s.tmdbId}`)}><IconExternal width={15} /></button>
+                  <button className="btn ghost sm icon" title={t("Voir sur TheMovieDB")} onClick={() => openUrl(`https://www.themoviedb.org/tv/${s.tmdbId}`).catch((e) => notify(String(e), false))}><IconExternal width={15} /></button>
                 </div>
                 <div className="bar" style={{ marginTop: 2 }}><i style={{ width: `${pct}%` }} /></div>
                 {shownGaps.length > 0 && (

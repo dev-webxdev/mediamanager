@@ -57,6 +57,12 @@ pub struct ImageChoice {
 }
 
 /// Adresse complète d'une image (chemin TMDB ou adresse Fanart.tv).
+/// Le contenu téléchargé est-il bien une image (JPEG, PNG ou WebP, d'après ses premiers octets) ?
+/// Une page d'erreur HTML ne remplace jamais une affiche.
+pub fn is_image(b: &[u8]) -> bool {
+    b.starts_with(&[0xFF, 0xD8, 0xFF]) || b.starts_with(b"\x89PNG\r\n\x1a\n") || (b.len() >= 12 && &b[..4] == b"RIFF" && &b[8..12] == b"WEBP")
+}
+
 pub fn full_url(v: &str) -> String {
     if v.starts_with("https://") || v.starts_with("http://") { v.to_string() } else { format!("{IMG}{v}") }
 }
@@ -217,6 +223,8 @@ mod tests {
         apply(&mut odd, true, &Edits { year: Some(2001), ..Default::default() });
         assert!(odd["release_date"].as_str().unwrap().starts_with("2001"));
         assert_eq!(full_url("/abc.jpg"), format!("{IMG}/abc.jpg"));
+        assert!(is_image(&[0xFF, 0xD8, 0xFF, 0xE0]) && is_image(b"\x89PNG\r\n\x1a\n...") && is_image(b"RIFF\0\0\0\0WEBPVP8 "));
+        assert!(!is_image(b"<!DOCTYPE html>") && !is_image(b"") && !is_image(b"RIFF\0\0\0\0WAVE"));
         assert_eq!(targets(&MediaItem { kind: Kind::Movie, path: "x.mkv".into(), ..Default::default() }, Path::new("."), "poster"), Vec::<PathBuf>::new());
         let nfo = crate::nfo::movie(&d, "FR");
         assert!(nfo.contains("<title>Matrix</title>") && nfo.contains("<tag>Culte</tag>") && nfo.contains("<year>2000</year>"));

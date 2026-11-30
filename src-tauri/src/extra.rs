@@ -89,19 +89,7 @@ pub fn trailer_link(key: &str) -> String {
     format!("plugin://plugin.video.youtube/play/?video_id={key}")
 }
 
-fn cmd(program: &str) -> tokio::process::Command {
-    #[allow(unused_mut)]
-    let mut c = tokio::process::Command::new(program);
-    #[cfg(windows)]
-    c.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
-    c.kill_on_drop(true);
-    c
-}
-
-/// Lance un programme et attend sa fin, au plus `secs` secondes (sinon il est arrêté : `kill_on_drop`).
-async fn output_within(mut c: tokio::process::Command, secs: u64) -> Option<std::process::Output> {
-    tokio::time::timeout(std::time::Duration::from_secs(secs), c.output()).await.ok()?.ok()
-}
+use crate::util::{cmd, output_within, NoWindow};
 
 /// « yt-dlp » installé sur le PC répond-il ?
 async fn ytdlp_on_path() -> bool {
@@ -201,17 +189,9 @@ pub async fn ensure_ytdlp(http: &reqwest::Client, on: OnProgress<'_>) -> anyhow:
         if let Some(d) = local.parent() {
             tokio::fs::create_dir_all(d).await?;
         }
-        let tmp = local.with_extension("exe.new");
-        let written = async {
-            tokio::fs::write(&tmp, &bytes).await?;
-            // échoue si yt-dlp.exe est en cours d'utilisation : l'ancienne version reste
-            tokio::fs::rename(&tmp, &local).await
-        }
-        .await;
-        if written.is_err() {
-            let _ = tokio::fs::remove_file(&tmp).await;
-        }
-        written?;
+        // « yt-dlp.exe.new » puis remplacement : échoue si yt-dlp.exe est en cours d'utilisation (l'ancienne version reste)
+        let l = local.clone();
+        tokio::task::spawn_blocking(move || crate::util::write_atomic_with(&l, &bytes, ".new")).await??;
         Ok(local.clone())
     }
     .await;
@@ -275,12 +255,7 @@ pub fn tool(name: &str) -> String {
 
 fn works(program: &str) -> bool {
     let mut c = std::process::Command::new(program);
-    c.arg("-version").stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null());
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        c.creation_flags(0x0800_0000);
-    }
+    c.arg("-version").stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).no_window();
     let Ok(mut child) = c.spawn() else { return false };
     // jamais bloqué par un programme qui ne répond pas : 15 s au plus
     let start = std::time::Instant::now();

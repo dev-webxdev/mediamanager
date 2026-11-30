@@ -35,7 +35,6 @@ export const EN_WELCOME: Record<string, string> = {
   "Suivant": "Next",
   "SÉRIE": "TV SHOW",
   "FILM": "MOVIE",
-  "Note {n}": "Rating {n}",
   "NOUVEAU": "NEW",
   "Plus d'infos": "More info",
   "Continuer à compléter": "Keep completing",

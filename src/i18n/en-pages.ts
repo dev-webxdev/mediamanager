@@ -1,8 +1,6 @@
 /** Anglais : Pages, Dashboard, Duplicates, Replace, History, api.ts. */
 export const EN_PAGES: Record<string, string> = {
   // ── Bibliothèques (dossiers) ──
-  "Dossier de films": "Movie folder",
-  "Dossier de séries": "TV show folder",
   "Retirer « {path} » de MediaManager ?\n\nTes fichiers ne sont PAS supprimés, mais les identifications faites dans l'appli pour ce dossier seront oubliées.":
     "Remove “{path}” from MediaManager?\n\nYour files will NOT be deleted, but the matches made in the app for this folder will be forgotten.",
   "Ajouter un dossier": "Add folder",
@@ -80,11 +78,6 @@ export const EN_PAGES: Record<string, string> = {
   "Repère les nouveaux films et séries, met à jour les sagas et les films manquants. Seul ce qui est nouveau est traité.":
     "Finds new movies and shows, updates collections and missing movies. Only new items are processed.",
   "Mises à jour de l'appli": "App updates",
-  "Les nouvelles versions sont publiées sur le dépôt GitHub privé et proposées à l'ouverture. Sur ce PC, la connexion GitHub CLI suffit : laisse le champ vide.":
-    "New versions are published to the private GitHub repository and offered on launch. On this PC, the GitHub CLI login is enough: leave the field empty.",
-  "Jeton GitHub (autre PC uniquement)": "GitHub token (other PCs only)",
-  "Vide = connexion GitHub CLI de ce PC": "Empty = this PC's GitHub CLI login",
-  "Jeton « fine-grained » avec accès en lecture seule au dépôt mediamanager.": "“Fine-grained” token with read-only access to the mediamanager repository.",
   "Génération": "Generation",
   "Écraser les fichiers existants": "Overwrite existing files",
   "Sinon, les NFO / images déjà présents sont conservés.": "Otherwise, existing NFO files and images are kept.",
@@ -123,7 +116,6 @@ export const EN_PAGES: Record<string, string> = {
   "Corbeille de l'appli :": "App trash:",
   "(vidée toute seule après 7 jours)": "(emptied automatically after 7 days)",
   "Confirmer": "Confirm",
-  "Vider": "Empty",
   "Espace inconnu (disque injoignable ?)": "Unknown space (drive unreachable?)",
   "en 4K": "in 4K",
   "720p et moins": "720p and below",
@@ -140,7 +132,6 @@ export const EN_PAGES: Record<string, string> = {
 
   // ── Doublons ──
   "{n} supprimé(s), {e} erreur(s) — voir le Journal": "{n} deleted, {e} error(s) — see the Log",
-  "{n} doublon(s) supprimé(s) · {size} libérés": "{n} duplicate(s) deleted · {size} freed",
   "Recherche des doublons…": "Looking for duplicates…",
   "Aucun doublon": "No duplicates",
   "Chaque film et chaque épisode n'existe qu'en un seul exemplaire.": "Every movie and episode exists only once.",
@@ -155,10 +146,6 @@ export const EN_PAGES: Record<string, string> = {
   "Supprimer les doublons": "Delete duplicates",
   "Annuler": "Cancel",
   "Supprimer {n} fichier(s)": "Delete {n} file(s)",
-  "{n} vidéo(s) et leurs fiches, images et sous-titres seront supprimés du NAS ({size}).":
-    "{n} video(s) and their NFO files, images and subtitles will be deleted from the NAS ({size}).",
-  "Une copie de chaque film ou épisode est toujours gardée. Attention : cette suppression est définitive, elle ne passe pas par la corbeille.":
-    "One copy of each movie or episode is always kept. Careful: this deletion is permanent, it does not go through the trash.",
 
   // ── À remplacer ──
   "Basse définition": "Low resolution",
@@ -228,8 +215,6 @@ export const EN_PAGES: Record<string, string> = {
   "Clé OMDb (facultative)": "OMDb key (optional)",
   "Pour les notes IMDb, Rotten Tomatoes et Metacritic": "For IMDb, Rotten Tomatoes and Metacritic ratings",
   "Gratuite sur omdbapi.com (« API Key », 1 000 demandes par jour). À la prochaine génération, les notes IMDb, Rotten Tomatoes et Metacritic sont ajoutées aux fiches NFO ; IMDb devient la note principale dans Jellyfin, Kodi et Emby.": "Free on omdbapi.com (“API Key”, 1,000 requests a day). On the next generation, IMDb, Rotten Tomatoes and Metacritic ratings are added to the NFO files; IMDb becomes the main rating in Jellyfin, Kodi and Emby.",
-  "Note IMDb": "IMDb rating",
-  "Clé enregistrée": "Key saved",
   "Clé retirée": "Key removed",
   "enregistrée": "saved",
   "Pas encore enregistrée : clique sur « Vérifier ».": "Not saved yet: click “Check”.",
@@ -238,7 +223,6 @@ export const EN_PAGES: Record<string, string> = {
   "Ajouter les notes à toute ma bibliothèque": "Add ratings to my whole library",
   "Mon lecteur": "My player",
   "Aucun": "None",
-  "Facultatif. Après un renommage, une génération ou une suppression, l'appli prévient Jellyfin ou Plex : il actualise sa bibliothèque tout de suite au lieu d'attendre son prochain scan.": "Optional. After a rename, a generation or a deletion, the app tells Jellyfin or Plex: it refreshes its library right away instead of waiting for its next scan.",
   "Adresse du serveur": "Server address",
   "L'adresse que tu tapes dans ton navigateur pour ouvrir {name}, avec le port.": "The address you type in your browser to open {name}, with the port.",
   "Jeton Plex": "Plex token",
@@ -248,7 +232,6 @@ export const EN_PAGES: Record<string, string> = {
   "Kodi → Paramètres → Services → Contrôle : active « Autoriser le contrôle à distance via HTTP » et choisis un nom d'utilisateur et un mot de passe.": "Kodi → Settings → Services → Control: enable “Allow remote control via HTTP” and choose a user name and password.",
   "Se connecter à Plex": "Sign in to Plex",
   "En attente de ton accord dans la page Plex…": "Waiting for your approval in the Plex page…",
-  "Une page Plex s'ouvre : connecte-toi et clique sur « Autoriser ». L'adresse et le jeton se remplissent tout seuls.": "A Plex page opens: sign in and click “Allow”. The address and token are filled in automatically.",
   "Plusieurs serveurs sur ce compte : lequel ?": "Several servers on this account: which one?",
   "Ou à la main : {how}": "Or by hand: {how}",
   "Connexion à Plex non terminée : recommence et clique sur « Autoriser » dans la page Plex.": "Plex sign-in not finished: start again and click “Allow” in the Plex page.",
@@ -288,7 +271,6 @@ export const EN_PAGES: Record<string, string> = {
   "Sauvegarder": "Save",
   "Restaurer": "Restore",
   "Un problème ?": "A problem?",
-  "Le formulaire s'ouvre déjà rempli : version, Windows et fin du journal, sans tes chemins, adresses ni clés. Tu relis, tu décris ce qui s'est passé et tu l'envoies toi-même.": "The form opens already filled in: version, Windows and the end of the log, without your paths, addresses or keys. You review it, describe what happened and send it yourself.",
   "Signaler un problème": "Report a problem",
   "Ouvrir le journal technique complet": "Open the full technical log",
   "Rien à faire : MediaManager a déjà sa propre clé. Ta clé personnelle est facultative.": "Nothing to do: MediaManager already has its own key. Your personal key is optional.",

@@ -2,17 +2,12 @@ import { ReactNode, useEffect, useRef, useState } from "react";
 import { GenOptions, Kind, LogEntry, MediaItem, Plan, SearchResult, api, displayTitle, displayYear, img, missingParts } from "../api";
 import { IconAlert, IconCheck, IconChevron, IconSearch, IconSparkles, IconStar, IconX } from "../icons";
 import { locale, t } from "../i18n";
-import { isTopLayer, useFocusTrap } from "../focusTrap";
+import { useEscape, useFocusTrap } from "../focusTrap";
 
 export function Modal({ title, onClose, children, foot, wide }: { title: ReactNode; onClose: () => void; children: ReactNode; foot?: ReactNode; wide?: boolean }) {
   const box = useRef<HTMLDivElement>(null);
   useFocusTrap(box);
-  useEffect(() => {
-    // Échap ferme seulement la fenêtre du dessus
-    const k = (e: KeyboardEvent) => e.key === "Escape" && isTopLayer(box.current) && onClose();
-    window.addEventListener("keydown", k);
-    return () => window.removeEventListener("keydown", k);
-  }, [onClose]);
+  useEscape(box, onClose);
   return (
     <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div ref={box} className={"modal" + (wide ? " wide" : "")} role="dialog" aria-modal="true">

@@ -8,6 +8,14 @@ export interface Release { version: string; date: string; items: Change[] }
 
 export const CHANGELOG: Release[] = [
   {
+    version: "1.0.4", date: "2026-11-30", items: [
+      { fr: "Plus sûr pour tes fichiers : une mise à jour attend la fin d'un déplacement, la corbeille ne prend plus que les fichiers du film, et un même dossier ajouté deux fois (lettre et adresse réseau) n'est plus vu comme des doublons.", en: "Safer for your files: an update waits for a move to finish, the trash only takes the movie's own files, and the same folder added twice (drive letter and network path) is no longer seen as duplicates." },
+      { fr: "Déplacer un film vers un autre disque ou partage réseau fonctionne maintenant.", en: "Moving a movie to another drive or network share now works." },
+      { fr: "La sauvegarde des réglages ne contient plus tes mots de passe, et le signalement d'un problème masque aussi les noms de serveurs et de films.", en: "The settings backup no longer contains your passwords, and problem reports also hide server and movie names." },
+      { fr: "Mises à jour et installateur renforcés, nombreuses petites corrections.", en: "Hardened updates and installer, many small fixes." },
+    ],
+  },
+  {
     version: "1.0.3", date: "2026-11-30", items: [
       { fr: "L'installateur vérifie que ton PC a tout ce qu'il faut : s'il manque le composant WebView2 de Microsoft (rare, vieux Windows 10), il l'installe tout seul avant de continuer.", en: "The installer checks that your PC has everything it needs: if Microsoft's WebView2 component is missing (rare, old Windows 10), it installs it automatically before continuing." },
     ],

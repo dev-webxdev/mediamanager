@@ -25,14 +25,7 @@ pub struct MoveTarget {
 
 /// Bibliothèque la plus profonde qui contient `p` (les bibliothèques peuvent être imbriquées).
 pub fn library_of<'a>(p: &Path, libs: &'a [Library]) -> Option<&'a Library> {
-    let key = |x: &Path| x.to_string_lossy().replace('/', "\\").trim_end_matches('\\').to_lowercase();
-    let pk = key(p);
-    libs.iter()
-        .filter(|l| {
-            let r = key(Path::new(&l.path));
-            pk == r || pk.starts_with(&format!("{r}\\"))
-        })
-        .max_by_key(|l| l.path.len())
+    libs.iter().filter(|l| crate::paths::is_under(p, Path::new(&l.path))).max_by_key(|l| l.path.len())
 }
 
 /// Nom court d'une bibliothèque : son dossier (« films_enfants »).
@@ -82,8 +75,7 @@ pub fn plan(item: &MediaItem, target: &Path, libs: &[Library], all: &[MediaItem]
     let final_video;
     if alone && !shared {
         // film seul dans son dossier : le dossier entier part (impossible de le mettre dans lui-même)
-        let lower = |p: &Path| p.to_string_lossy().replace('/', "\\").to_lowercase();
-        if lower(target).starts_with(&format!("{}\\", lower(&dir))) {
+        if crate::paths::is_inside(target, &dir) {
             return None;
         }
         let to = target.join(dir.file_name()?);

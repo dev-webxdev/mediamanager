@@ -1,5 +1,6 @@
 //! Historique des actions sur les fichiers (renommages, rangements, mises à la corbeille) :
-//! chacune peut être annulée, pas seulement la dernière. Les 60 dernières sont gardées.
+//! chacune peut être annulée, pas seulement la dernière. Les 60 dernières sont gardées, plus les
+//! mises à la corbeille encore annulables.
 use crate::models::MediaItem;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
@@ -66,13 +67,34 @@ fn load_for_write(dir: &Path) -> Vec<Entry> {
     }
 }
 
+/// Mise à la corbeille encore annulable : ses fichiers sont dans la corbeille (pas encore vidée).
+fn in_trash(e: &Entry, now: u64) -> bool {
+    e.kind == "delete" && !e.undone && !expired(e, now)
+}
+
+/// Les KEEP dernières actions, plus toutes les mises à la corbeille encore annulables
+/// (jamais oubliées : leurs fichiers seraient effacés au vidage sans retour possible).
+fn kept(entries: &[Entry], now: u64) -> Vec<Entry> {
+    let others = entries.iter().filter(|e| !in_trash(e, now)).count();
+    let mut skip = others.saturating_sub(KEEP);
+    entries
+        .iter()
+        .filter(|e| {
+            if in_trash(e, now) || skip == 0 {
+                return true;
+            }
+            skip -= 1;
+            false
+        })
+        .cloned()
+        .collect()
+}
+
 pub fn save(dir: &Path, entries: &[Entry]) {
-    let start = entries.len().saturating_sub(KEEP);
-    if let Ok(json) = serde_json::to_string(&entries[start..]) {
+    if let Ok(json) = serde_json::to_string(&kept(entries, crate::scanner::now_secs())) {
         // fichier temporaire puis remplacement : une coupure en pleine écriture ne vide pas l'historique
-        let (file, tmp) = (dir.join(FILE), dir.join(format!("{FILE}.tmp")));
-        if std::fs::write(&tmp, &json).and_then(|_| std::fs::rename(&tmp, &file)).is_err() {
-            let _ = std::fs::remove_file(&tmp);
+        let file = dir.join(FILE);
+        if crate::util::write_atomic_with(&file, json.as_bytes(), ".tmp").is_err() {
             if let Err(e) = std::fs::write(&file, json) {
                 crate::diag::write("error", &format!("historique : écriture impossible ({e})"));
             }
@@ -103,10 +125,13 @@ pub fn push(dir: &Path, kind: &str, label: String, moves: Vec<(String, String)>,
     save(dir, &all);
 }
 
-/// Efface tout l'historique (les fichiers ne bougent pas ; ce qui est dans la corbeille y reste jusqu'au vidage).
+/// Efface l'historique (les fichiers ne bougent pas). Les mises à la corbeille encore annulables
+/// sont gardées : ce qui est dans la corbeille doit toujours pouvoir revenir jusqu'au vidage.
 pub fn clear(dir: &Path) {
     let _g = lock();
-    save(dir, &[]);
+    let now = crate::scanner::now_secs();
+    let all: Vec<Entry> = load_for_write(dir).into_iter().filter(|e| in_trash(e, now)).collect();
+    save(dir, &all);
 }
 
 pub fn expired(e: &Entry, now: u64) -> bool {
@@ -198,6 +223,31 @@ mod tests {
         let ids: std::collections::HashSet<_> = all.iter().map(|e| e.id.clone()).collect();
         assert_eq!(ids.len(), all.len(), "identifiants uniques");
         assert!(!dir.join("history.json.tmp").exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn open_trash_entries_are_never_pruned_or_cleared() {
+        let dir = std::env::temp_dir().join(format!("mm-hist-trash-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        push(&dir, "delete", "Corbeille : Heat".into(), vec![("a".into(), "t".into())], vec![MediaItem::default()]);
+        // mise à la corbeille trop ancienne (corbeille vidée depuis) : peut partir
+        let mut all = load(&dir);
+        all.insert(0, Entry { id: "old".into(), at: 1, kind: "delete".into(), label: "vieux".into(), moves: vec![("x".into(), "y".into())], items: vec![], undone: false });
+        save(&dir, &all);
+        for i in 0..KEEP + 5 {
+            push(&dir, "rename", format!("action {i}"), vec![("a".into(), "b".into())], vec![]);
+        }
+        let all = load(&dir);
+        assert_eq!(all.len(), KEEP + 1, "60 autres actions + la corbeille encore annulable");
+        assert!(all.iter().any(|e| e.kind == "delete" && e.label == "Corbeille : Heat"));
+        assert!(!all.iter().any(|e| e.id == "old"));
+        assert!(last_open(&dir, "delete").is_some());
+        clear(&dir);
+        let all = load(&dir);
+        assert_eq!(all.len(), 1, "« Effacer » garde la corbeille annulable");
+        assert_eq!(all[0].kind, "delete");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

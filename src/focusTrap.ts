@@ -47,3 +47,12 @@ export function useFocusTrap(ref: RefObject<HTMLElement | null>) {
     };
   }, [ref]);
 }
+
+/** Échap ferme la fenêtre, seulement si c'est celle du dessus (pas la fiche sous une fenêtre ouverte). */
+export function useEscape(ref: RefObject<HTMLElement | null>, onClose: () => void) {
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => { if (e.key === "Escape" && isTopLayer(ref.current)) { e.preventDefault(); onClose(); } };
+    window.addEventListener("keydown", k);
+    return () => window.removeEventListener("keydown", k);
+  }, [ref, onClose]);
+}

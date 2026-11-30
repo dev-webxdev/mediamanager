@@ -1,13 +1,12 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useFocusTrap } from "../focusTrap";
-import { open } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { Kind, Library, Settings, api, builtin, hasTmdb, ORGANIZE } from "../api";
-import { importSettingsFile } from "../backup";
+import { restoreSettingsAndReload } from "../backup";
 import { IconCheck, IconChevron, IconExternal, IconFilm, IconFolder, IconScan, IconTrash, IconTv } from "../icons";
 import { setUiLang, t, uiLang, uiLangChosen } from "../i18n";
 import { Logo } from "./Logo";
-import { EPISODE_PRESETS, KeyField, LANGS, MOVIE_PRESETS, PlayerSection, preview } from "./Pages";
+import { EPISODE_PRESETS, KeyField, LANGS, MOVIE_PRESETS, PlayerSection, addLibraryFolders, preview } from "./Pages";
 
 /** Étapes du premier démarrage. */
 const STEPS = ["lang", "tmdb", "prefs", "extras", "folders", "ready"] as const;
@@ -36,6 +35,9 @@ export function Welcome({ settings, libraries, onSaveSettings, setLibraries, onD
   const flow = STEPS.filter((x) => !(builtin.tmdb && x === "tmdb"));
   const i = flow.indexOf(step as never);
   const go = (s: Step) => setStep(s);
+  // passage automatique à l'étape suivante : annulé si la fenêtre se ferme avant
+  const nextTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(nextTimer.current), []);
 
   // chaque réglage est enregistré tout de suite (rien n'est perdu si on ferme l'appli en cours de route)
   // dernière version des réglages : deux changements d'affilée (adresse puis jeton Plex) ne s'écrasent pas
@@ -64,7 +66,8 @@ export function Welcome({ settings, libraries, onSaveSettings, setLibraries, onD
       setCfg(next);
       await onSaveSettings(next);
       setCheck([msg, true]);
-      setTimeout(() => go("prefs"), 700);
+      clearTimeout(nextTimer.current);
+      nextTimer.current = setTimeout(() => go("prefs"), 700);
     } catch (e) {
       setCheck([String(e), false]);
     }
@@ -76,15 +79,7 @@ export function Welcome({ settings, libraries, onSaveSettings, setLibraries, onD
     try { setOsMsg([await api.testOpenSubtitles(cfg.osApiKey, cfg.osUsername, cfg.osPassword), true]); } catch (e) { setOsMsg([String(e), false]); }
   };
 
-  const add = async (kind: Kind) => {
-    const dir = await open({ directory: true, multiple: true, title: kind === "movie" ? t("Dossier de films") : t("Dossier de séries") });
-    if (!dir) return;
-    let libs = libraries;
-    for (const d of Array.isArray(dir) ? dir : [dir]) {
-      try { libs = await api.addLibrary(d, kind); } catch (e) { notify(String(e), false); }
-    }
-    setLibraries(libs);
-  };
+  const add = (kind: Kind) => addLibraryFolders(kind, libraries, setLibraries, notify);
   const remove = async (l: Library) => {
     try { setLibraries(await api.removeLibrary(l.id)); } catch (e) { notify(String(e), false); }
   };
@@ -129,7 +124,7 @@ export function Welcome({ settings, libraries, onSaveSettings, setLibraries, onD
               <li>{t("Ouvre Paramètres → API et demande une clé (usage personnel).")}</li>
               <li>{t("Copie le « Jeton d'accès en lecture » (commence par eyJ…) et colle-le ici.")}</li>
             </ol>
-            <button className="btn ghost sm" onClick={() => openUrl("https://www.themoviedb.org/settings/api")}><IconExternal width={15} />{t("Ouvrir la page des clés TMDB")}</button>
+            <button className="btn ghost sm" onClick={() => openUrl("https://www.themoviedb.org/settings/api").catch((e) => notify(String(e), false))}><IconExternal width={15} />{t("Ouvrir la page des clés TMDB")}</button>
             <div className="inline wz-key">
               <input className="input" type="password" autoFocus value={token} onChange={(e) => setToken(e.target.value.trim())} placeholder="eyJhbGciOi…" onKeyDown={(e) => e.key === "Enter" && token && testAndSave()} />
               <button className="btn primary" onClick={testAndSave} disabled={!token || testing}>{testing ? <span className="spin" /> : <IconCheck />}{t("Vérifier")}</button>
@@ -144,7 +139,7 @@ export function Welcome({ settings, libraries, onSaveSettings, setLibraries, onD
           <>
             <h1>{t("Langues et noms de fichiers")}</h1>
             <p>{t("Tu pourras tout changer plus tard dans les Réglages.")}{" "}
-              <button className="btn ghost sm" onClick={() => importSettingsFile().then((m) => { if (m) { notify(m); setTimeout(() => window.location.reload(), 1500); } }).catch((e) => notify(String(e), false))}>{t("J'ai une sauvegarde de mes réglages")}</button></p>
+              <button className="btn ghost sm" onClick={() => restoreSettingsAndReload(notify)}>{t("J'ai une sauvegarde de mes réglages")}</button></p>
             <div className="wz-form">
               <div className="row">
                 <div className="field"><label>{t("Langue des fiches (titres, résumés)")}</label>

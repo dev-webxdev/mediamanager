@@ -39,12 +39,39 @@ fn uninstaller_exe() -> PathBuf {
     app_dir().join(UNINSTALLER)
 }
 
-/// Dossier qu'on peut vider sans risque après la désinstallation : chemin complet, nommé « MediaManager »,
-/// et jamais un dossier de premier niveau (« C:\MediaManager » passe, « C:\ » ou un dossier relatif jamais).
-fn safe_to_empty(dir: &std::path::Path) -> bool {
-    dir.is_absolute()
-        && dir.file_name().is_some_and(|n| n.to_string_lossy().eq_ignore_ascii_case("MediaManager"))
-        && dir.parent().is_some()
+/// Fichiers posés par l'installation (NSIS : l'appli + uninstall.exe ; mise à jour directe : .old/.new).
+/// Notre désinstalleur n'y est pas : encore ouvert, il s'efface lui-même à la fermeture.
+const KNOWN_FILES: [&str; 4] = [APP_EXE, "uninstall.exe", "mediamanager.exe.old", "mediamanager.exe.new"];
+
+/// Restes à effacer après la désinstallation : seulement nos fichiers connus, dans un dossier complet
+/// (jamais un dossier relatif ni la racine d'un disque). Le dossier n'est jamais vidé en entier.
+fn leftovers(dir: &std::path::Path) -> Vec<PathBuf> {
+    if !dir.is_absolute() || dir.parent().is_none() {
+        return vec![];
+    }
+    KNOWN_FILES.iter().map(|f| dir.join(f)).collect()
+}
+
+/// Nom de dossier temporaire tiré au hasard (clés aléatoires du hachage de la bibliothèque standard).
+fn random_name(prefix: &str) -> String {
+    use std::hash::{BuildHasher, Hasher};
+    let mut h = std::collections::hash_map::RandomState::new().build_hasher();
+    h.write_u128(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0));
+    h.write_u32(std::process::id());
+    format!("{prefix}-{:016x}", h.finish())
+}
+
+/// Nouveau dossier temporaire, nom au hasard, créé par nous (échec s'il existe déjà : jamais un dossier préparé par un autre).
+fn fresh_temp_dir(prefix: &str) -> std::io::Result<PathBuf> {
+    let mut last = None;
+    for _ in 0..8 {
+        let dir = std::env::temp_dir().join(random_name(prefix));
+        match std::fs::create_dir(&dir) {
+            Ok(()) => return Ok(dir),
+            Err(e) => last = Some(e),
+        }
+    }
+    Err(last.unwrap_or_else(|| std::io::Error::other("dossier temporaire")))
 }
 
 const UNINSTALL_KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\MediaManager";
@@ -65,7 +92,7 @@ fn parse_reg_value(out: &str, name: &str) -> Option<String> {
     })
 }
 
-fn hidden(program: &str) -> Command {
+fn hidden(program: impl AsRef<std::ffi::OsStr>) -> Command {
     let mut c = Command::new(program);
     #[cfg(windows)]
     c.creation_flags(NO_WINDOW);
@@ -100,11 +127,9 @@ struct Info {
 }
 
 fn is_running() -> bool {
-    let mut c = Command::new("tasklist");
-    c.args(["/FI", "IMAGENAME eq mediamanager.exe", "/NH"]);
-    #[cfg(windows)]
-    c.creation_flags(NO_WINDOW);
-    c.output().map(|o| String::from_utf8_lossy(&o.stdout).to_lowercase().contains("mediamanager.exe")).unwrap_or(false)
+    hidden("tasklist")
+        .args(["/FI", "IMAGENAME eq mediamanager.exe", "/NH"])
+        .output().map(|o| String::from_utf8_lossy(&o.stdout).to_lowercase().contains("mediamanager.exe")).unwrap_or(false)
 }
 
 #[tauri::command]
@@ -117,15 +142,13 @@ fn info() -> Info {
 async fn install() -> Result<(), String> {
     tauri::async_runtime::spawn_blocking(|| {
         close_app();
-        let dir = std::env::temp_dir().join(format!("mediamanager-setup-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        let dir = fresh_temp_dir("mediamanager-setup").map_err(|e| e.to_string())?;
         let setup = dir.join("MediaManager-setup.exe");
-        std::fs::write(&setup, SETUP).map_err(|e| format!("Écriture impossible : {e}"))?;
-        let mut c = Command::new(&setup);
-        c.arg("/S");
-        #[cfg(windows)]
-        c.creation_flags(NO_WINDOW);
-        let status = c.status().map_err(|e| format!("Lancement impossible : {e}"));
+        if let Err(e) = std::fs::write(&setup, SETUP) {
+            let _ = std::fs::remove_dir_all(&dir);
+            return Err(format!("Écriture impossible : {e}"));
+        }
+        let status = hidden(&setup).arg("/S").status().map_err(|e| format!("Lancement impossible : {e}"));
         let _ = std::fs::remove_dir_all(&dir);
         let status = status?;
         if status.success() && installed_exe().exists() {
@@ -156,7 +179,7 @@ async fn uninstall(delete_data: bool) -> Result<(), String> {
         let nsis = dir.join("uninstall.exe");
         if nsis.exists() {
             // « _?= » : s'exécute sur place et attend la fin (sinon il se relance ailleurs et rend la main tout de suite)
-            let mut c = hidden(&nsis.to_string_lossy());
+            let mut c = hidden(&nsis);
             // « _?= » doit être écrit tel quel (sans guillemets ajoutés), en dernier
             #[cfg(windows)]
             c.raw_arg(format!("/S _?={}", dir.display()));
@@ -174,19 +197,12 @@ async fn uninstall(delete_data: bool) -> Result<(), String> {
                 }
             }
         }
-        // restes du dossier de l'appli (sauf ce désinstalleur, encore ouvert), seulement si c'est bien
-        // un dossier « MediaManager » (jamais un dossier choisi à la main qui contiendrait autre chose)
-        if !safe_to_empty(&dir) {
-            return Ok(());
+        // restes de l'appli : seulement nos fichiers (jamais ce qu'un dossier choisi à la main contiendrait d'autre),
+        // puis le dossier s'il est vide (sinon il reste, avec ce qu'il contient)
+        for p in leftovers(&dir) {
+            let _ = std::fs::remove_file(&p);
         }
-        let me = std::env::current_exe().ok();
-        for e in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
-            let p = e.path();
-            if me.as_ref().is_some_and(|m| m.eq(&p)) {
-                continue;
-            }
-            let _ = if p.is_dir() { std::fs::remove_dir_all(&p) } else { std::fs::remove_file(&p) };
-        }
+        let _ = std::fs::remove_dir(&dir);
         Ok(())
     })
     .await
@@ -201,13 +217,16 @@ fn remove_self_later() {
         return;
     }
     let Some(dir) = me.parent().map(PathBuf::from) else { return };
-    let cmd = format!("ping 127.0.0.1 -n 3 > nul & del /f /q \"{}\" & rmdir \"{}\"", me.display(), dir.display());
-    let _ = hidden("cmd").args(["/C", &cmd]).spawn();
+    let mut c = hidden("cmd");
+    // écrit tel quel : cmd.exe ne comprend pas les \" qu'ajouterait args()
+    #[cfg(windows)]
+    c.raw_arg(format!("/C ping 127.0.0.1 -n 3 > nul & del /f /q \"{}\" & rmdir \"{}\"", me.display(), dir.display()));
+    let _ = c.spawn();
 }
 
 #[tauri::command]
 fn launch() -> Result<(), String> {
-    Command::new(installed_exe()).spawn().map(|_| ()).map_err(|e| format!("Impossible d'ouvrir MediaManager : {e}"))
+    hidden(installed_exe()).spawn().map(|_| ()).map_err(|e| format!("Impossible d'ouvrir MediaManager : {e}"))
 }
 
 // ───────────── WebView2 : le moteur d'affichage de Microsoft (Edge) ─────────────
@@ -258,16 +277,28 @@ fn message(text: &str, ok_cancel: bool, error: bool) -> bool {
     }
 }
 
-/// Télécharge l'installateur officiel de WebView2 (curl est intégré à Windows 10 et 11, PowerShell en secours).
-fn download_webview2() -> Option<PathBuf> {
-    let dest = std::env::temp_dir().join("MicrosoftEdgeWebview2Setup.exe");
-    let _ = std::fs::remove_file(&dest);
+/// Télécharge l'installateur officiel de WebView2 (curl est intégré à Windows 10 et 11, PowerShell en secours)
+/// dans un dossier neuf au nom tiré au hasard. Renvoie (dossier, installateur).
+fn download_webview2() -> Option<(PathBuf, PathBuf)> {
+    let dir = fresh_temp_dir("mediamanager-webview2").ok()?;
+    let dest = dir.join("MicrosoftEdgeWebview2Setup.exe");
     let ok = hidden("curl.exe").args(["-L", "-s", "-f", "-o"]).arg(&dest).arg(WEBVIEW2_URL).status().is_ok_and(|s| s.success());
     if !ok {
-        let ps = format!("[Net.ServicePointManager]::SecurityProtocol='Tls12'; Invoke-WebRequest -UseBasicParsing -Uri '{WEBVIEW2_URL}' -OutFile '{}'", dest.display());
-        let _ = hidden("powershell").args(["-NoProfile", "-Command", &ps]).status();
+        // chemin et adresse passés par variables d'environnement : aucun guillemet à échapper
+        let ps = "[Net.ServicePointManager]::SecurityProtocol='Tls12'; Invoke-WebRequest -UseBasicParsing -Uri $env:MM_URL -OutFile $env:MM_FILE";
+        let _ = hidden("powershell").args(["-NoProfile", "-Command", ps]).env("MM_URL", WEBVIEW2_URL).env("MM_FILE", &dest).status();
     }
-    dest.metadata().is_ok_and(|m| m.len() > 100_000).then_some(dest)
+    if dest.metadata().is_ok_and(|m| m.len() > 100_000) && signed_by_microsoft(&dest) {
+        return Some((dir, dest));
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+    None
+}
+
+/// Signature Authenticode valide, au nom de Microsoft Corporation : rien d'autre n'est lancé.
+fn signed_by_microsoft(file: &std::path::Path) -> bool {
+    let ps = "$s = Get-AuthenticodeSignature -LiteralPath $env:MM_FILE; if ($s.Status -eq 'Valid' -and $s.SignerCertificate.Subject -like '*Microsoft Corporation*') { exit 0 } else { exit 1 }";
+    hidden("powershell").args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", ps]).env("MM_FILE", file).status().is_ok_and(|s| s.success())
 }
 
 /// Vérifie WebView2 avant d'ouvrir la fenêtre. false : impossible de continuer (message déjà affiché).
@@ -284,9 +315,9 @@ fn ensure_webview2() -> bool {
     }
     match download_webview2() {
         // « /install » : installation avec la petite fenêtre de progression de Microsoft
-        Some(setup) => {
+        Some((dir, setup)) => {
             let _ = Command::new(&setup).arg("/install").status();
-            let _ = std::fs::remove_file(&setup);
+            let _ = std::fs::remove_dir_all(&dir);
         }
         None => {
             message("Le téléchargement de WebView2 n'a pas abouti. Vérifie ta connexion Internet, puis relance l'installateur.\n\nTu peux aussi l'installer toi-même : cherche « WebView2 Microsoft » sur Internet.", false, true);
@@ -340,11 +371,26 @@ mod tests {
     }
 
     #[test]
-    fn only_a_mediamanager_folder_is_emptied() {
-        assert!(safe_to_empty(std::path::Path::new(r"C:\Users\a\AppData\Local\MediaManager")));
-        assert!(safe_to_empty(std::path::Path::new(r"D:\mediamanager")));
-        assert!(!safe_to_empty(std::path::Path::new("MediaManager")), "chemin relatif");
-        assert!(!safe_to_empty(std::path::Path::new(r"C:\Users\a\Desktop")));
-        assert!(!safe_to_empty(std::path::Path::new(r"C:\")));
+    fn only_known_files_are_removed() {
+        let dir = std::path::Path::new(r"C:\Users\a\AppData\Local\MediaManager");
+        let files = leftovers(dir);
+        assert!(files.contains(&dir.join("mediamanager.exe")));
+        assert!(files.contains(&dir.join("uninstall.exe")));
+        assert!(files.iter().all(|f| f.parent() == Some(dir)), "jamais hors du dossier");
+        assert!(!files.contains(&dir.join(UNINSTALLER)), "le désinstalleur ouvert s'efface lui-même");
+        // un dossier choisi à la main garde tout le reste
+        assert!(leftovers(std::path::Path::new(r"C:\Users\a\Desktop")).iter().all(|f| KNOWN_FILES.iter().any(|k| f.ends_with(k))));
+        assert!(leftovers(std::path::Path::new("MediaManager")).is_empty(), "chemin relatif");
+        assert!(leftovers(std::path::Path::new(r"C:\")).is_empty(), "racine d'un disque");
+    }
+
+    #[test]
+    fn temp_dirs_are_fresh_and_random() {
+        let a = fresh_temp_dir("mm-test").unwrap();
+        let b = fresh_temp_dir("mm-test").unwrap();
+        assert_ne!(a, b);
+        assert!(std::fs::create_dir(&a).is_err(), "déjà créé : refusé");
+        let _ = std::fs::remove_dir(&a);
+        let _ = std::fs::remove_dir(&b);
     }
 }

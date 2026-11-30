@@ -213,6 +213,12 @@ fn loose_year(name: &str) -> Option<u32> {
     })
 }
 
+/// Dernière position de `needle` (ASCII) dans `hay`, sans casse ; toujours une limite de caractère.
+fn rfind_ascii_ci(hay: &str, needle: &str) -> Option<usize> {
+    let (h, n) = (hay.as_bytes(), needle.as_bytes());
+    (0..=h.len().checked_sub(n.len())?).rev().find(|&i| h[i..i + n.len()].eq_ignore_ascii_case(n))
+}
+
 /// (fichier de la racine, chemin d'arrivée) pour chaque bande-annonce perdue dont le film est sûr.
 /// `root_files` : fichiers posés à la racine ; `movies` : les films de cette bibliothèque.
 pub fn lost_trailers(root_files: &[String], movies: &[&crate::models::MediaItem]) -> Vec<(String, std::path::PathBuf)> {
@@ -224,8 +230,9 @@ pub fn lost_trailers(root_files: &[String], movies: &[&crate::models::MediaItem]
     let mut out = vec![];
     let mut used = HashSet::new();
     for f in root_files {
-        let low = f.to_lowercase();
-        let Some(pos) = low.rfind("-trailer.") else { continue };
+        // cherché sans casse dans le nom d'origine : la position sert à le découper (une minuscule
+        // peut changer de longueur, « İ » → « i̇ »)
+        let Some(pos) = rfind_ascii_ci(f, "-trailer.") else { continue };
         let ext = &f[pos + "-trailer.".len()..];
         if !parse::is_video(Path::new(f.as_str())) || ext.contains('.') {
             continue; // reste de téléchargement (« .mp4.part »…)
@@ -312,5 +319,16 @@ mod lost_trailer_tests {
         assert_eq!(lost_trailers(&one, &refs).len(), 1, "avec l'année, plus de doute");
         assert_eq!(loose_year("Galaxy.2014ity.farm"), Some(2014));
         assert_eq!(loose_year("x265-12345"), None);
+    }
+
+    #[test]
+    fn letters_that_change_length_in_lowercase_do_not_panic() {
+        let movies = [movie("İstanbul", "İstanbul", 2020, r"Z:\films\İstanbul (2020)\İstanbul (2020).mkv")];
+        let refs: Vec<&MediaItem> = movies.iter().collect();
+        let files = vec!["İİİİ İstanbul (2020)-Trailer.mp4".to_string(), "\u{212A}\u{212A}-trailer.mkv".to_string()];
+        let got = lost_trailers(&files, &refs);
+        assert!(got.iter().all(|(_, p)| p.to_string_lossy().ends_with("-trailer.mp4")), "{got:?}");
+        assert_eq!(rfind_ascii_ci("İİ a-TRAILER.mp4", "-trailer."), Some(6));
+        assert_eq!(rfind_ascii_ci("ab", "-trailer."), None);
     }
 }

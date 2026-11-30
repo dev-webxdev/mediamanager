@@ -107,7 +107,7 @@ export function ReportModal({ onClose }: { onClose: () => void }) {
         {error && (
           <div className="error-box">
             <IconAlert width={16} />
-            <span>{error}{failed && <> <button className="linkbtn" onClick={() => reportProblem().catch(() => {})}>{t("Envoyer par GitHub à la place")}</button></>}</span>
+            <span>{error}{failed && <> <button className="linkbtn" onClick={() => reportProblem({ title, message: text, kind }).catch((e) => console.warn(e))}>{t("Envoyer par GitHub à la place")}</button></>}</span>
           </div>
         )}
       </div>

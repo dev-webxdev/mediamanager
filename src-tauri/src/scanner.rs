@@ -1,6 +1,7 @@
 //! Parcours des dossiers et détection de ce qui existe déjà sur le disque.
 use crate::models::{Episode, Kind, Library, MediaItem, Status};
 use crate::parse;
+use crate::util::LockExt;
 use std::collections::{BTreeMap, HashMap};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
@@ -123,7 +124,7 @@ pub fn parallel_map<T: Sync, R: Send>(items: &[T], f: impl Fn(&T) -> R + Sync) -
                     break;
                 }
                 let r = f(&items[i]);
-                out.lock().unwrap().push((i, r));
+                out.locked().push((i, r));
             });
         }
     });
@@ -194,7 +195,7 @@ fn walk_videos(root: &Path, old: Option<&DirMemo>, new: &std::sync::Mutex<DirMem
             dirs.insert(dir_key(dir), files);
             // dossier modifié : il sera relu au prochain scan
             if let (Some(mt), true) = (mt, fixed.is_empty()) {
-                new.lock().unwrap().insert(dir_key(dir), (mt, entries));
+                new.locked().insert(dir_key(dir), (mt, entries));
             }
         }
         frontier = next;
@@ -315,9 +316,7 @@ fn has_video_below(dir: &Path) -> bool {
 /// n'est jamais déplacé par la bibliothèque qui l'englobe.
 static LIBRARY_ROOTS: std::sync::Mutex<BTreeMap<PathBuf, Vec<String>>> = std::sync::Mutex::new(BTreeMap::new());
 
-fn root_key(p: &Path) -> String {
-    p.to_string_lossy().replace('/', "\\").trim_end_matches('\\').to_lowercase()
-}
+use crate::paths::norm as root_key;
 
 /// Mis à jour par AppState (chargement, enregistrement) : `owner` = dossier de données.
 pub fn set_library_roots(owner: &Path, libs: &[Library]) {
@@ -345,6 +344,33 @@ pub fn in_nested_library(p: &Path, root: &Path) -> bool {
 pub fn holds_other_library(dir: &Path, root: &Path) -> bool {
     let (d, r) = (root_key(dir), root_key(root));
     library_roots().iter().any(|o| *o != r && (*o == d || o.starts_with(&format!("{d}\\"))))
+}
+
+/// Dossier qui regroupe plusieurs séries (« Animés\Série A », « Animés\Série B ») ou racine d'une
+/// bibliothèque : jamais effacé ni mis à la corbeille en entier, seulement les fichiers des épisodes.
+pub fn is_show_container(dir: &Path) -> bool {
+    if is_library_root(dir) {
+        return true;
+    }
+    let subdirs = |d: &Path| -> Vec<PathBuf> {
+        std::fs::read_dir(d)
+            .map(|rd| rd.flatten().filter(|e| e.file_type().is_ok_and(|t| t.is_dir())).map(|e| e.path()).collect())
+            .unwrap_or_default()
+    };
+    let name = |p: &Path| p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    // sous-dossier qui a des vidéos ou des dossiers de saison : une série à part entière
+    let holds_show = |d: &Path| {
+        dir_files(d).iter().any(|f| parse::is_video(Path::new(f)) && !is_sample_name(f)) || subdirs(d).iter().any(|s| parse::is_season_dir(&name(s)))
+    };
+    subdirs(dir)
+        .iter()
+        .filter(|s| {
+            let n = name(s);
+            !parse::is_ignored_dir(&n) && !parse::is_season_dir(&n)
+        })
+        .filter(|s| holds_show(s))
+        .count()
+        > 1
 }
 
 /// Film seul dans son propre dossier -> poster.jpg / fanart.jpg possibles, dossier renommable.
@@ -466,10 +492,7 @@ pub fn has_sub_lang(files: &[String], stem: &str, lang: &str, first: bool) -> bo
     })
 }
 
-pub fn same_path(a: &Path, b: &Path) -> bool {
-    let n = |p: &Path| p.to_string_lossy().trim_end_matches(['\\', '/']).to_lowercase();
-    n(a) == n(b)
-}
+pub use crate::paths::same as same_path;
 
 pub fn stem_of(p: &Path) -> String {
     p.file_stem().and_then(|s| s.to_str()).unwrap_or("").to_string()

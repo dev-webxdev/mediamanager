@@ -80,10 +80,17 @@ fn score(f: &DupFile) -> (u64, u64, u64, u64) {
 }
 
 /// Le même fichier listé deux fois (deux bibliothèques qui se chevauchent, chemin écrit avec d'autres
-/// majuscules) n'est pas une deuxième copie : sinon « supprimer l'une » effacerait la seule.
+/// majuscules, ou le même NAS par deux chemins « Z:\Films » et « \\NAS\video\Films ») n'est pas une
+/// deuxième copie : sinon « supprimer l'une » effacerait la seule.
 fn dedup_paths(files: &mut Vec<DupFile>) {
-    let mut seen = HashSet::new();
-    files.retain(|f| seen.insert(f.path.trim_end_matches(['\\', '/']).to_lowercase()));
+    let mut seen_paths = HashSet::new();
+    let mut seen_ids = HashSet::new();
+    files.retain(|f| {
+        let p = Path::new(&f.path);
+        let new_path = seen_paths.insert(crate::paths::norm(p));
+        let new_id = crate::paths::file_id(p).is_none_or(|id| seen_ids.insert(id));
+        new_path && new_id
+    });
 }
 
 fn mark_best(files: &mut [DupFile]) {
@@ -179,15 +186,19 @@ pub fn find(items: &[MediaItem]) -> Vec<DupGroup> {
 /// Chemins réellement supprimables : jamais toutes les copies d'un même groupe, et seulement
 /// si au moins une copie gardée est encore bien sur le disque (sinon on effacerait la seule restante).
 pub fn safe_to_delete(groups: &[DupGroup], wanted: &[String]) -> Vec<String> {
-    safe_to_delete_with(groups, wanted, |p| Path::new(p).is_file())
+    safe_to_delete_with(groups, wanted, |p| Path::new(p).is_file(), |a, b| crate::paths::same_file(Path::new(a), Path::new(b)))
 }
 
-fn safe_to_delete_with(groups: &[DupGroup], wanted: &[String], exists: impl Fn(&str) -> bool) -> Vec<String> {
+/// `same(a, b)` : même fichier physique (une copie gardée qui est en fait le fichier effacé ne compte pas).
+fn safe_to_delete_with(groups: &[DupGroup], wanted: &[String], exists: impl Fn(&str) -> bool, same: impl Fn(&str, &str) -> bool) -> Vec<String> {
     let want: HashSet<String> = wanted.iter().map(|p| p.to_lowercase()).collect();
     let mut ok = vec![];
     for g in groups {
         let chosen: Vec<&DupFile> = g.files.iter().filter(|f| want.contains(&f.path.to_lowercase())).collect();
-        let kept_on_disk = g.files.iter().any(|f| !want.contains(&f.path.to_lowercase()) && exists(&f.path));
+        let kept_on_disk = g
+            .files
+            .iter()
+            .any(|f| !want.contains(&f.path.to_lowercase()) && exists(&f.path) && !chosen.iter().any(|c| same(&c.path, &f.path)));
         if !chosen.is_empty() && chosen.len() < g.files.len() && kept_on_disk {
             ok.extend(chosen.iter().map(|f| f.path.clone()));
         }
@@ -292,11 +303,11 @@ mod tests {
         let keep: Vec<&str> = g[0].files.iter().filter(|f| f.keep).map(|f| f.item_id.as_str()).collect();
         assert_eq!(keep, vec!["b"]);
         let all: Vec<String> = g[0].files.iter().map(|f| f.path.clone()).collect();
-        assert!(safe_to_delete_with(&g, &all, |_| true).is_empty(), "jamais toutes les copies");
+        assert!(safe_to_delete_with(&g, &all, |_| true, |a, b| a == b).is_empty(), "jamais toutes les copies");
         let one = [r"Y:\Films\Chasse gardée (2023).mkv".to_string()];
-        assert_eq!(safe_to_delete_with(&g, &one, |_| true).len(), 1);
+        assert_eq!(safe_to_delete_with(&g, &one, |_| true, |a, b| a == b).len(), 1);
         // la copie gardée a disparu du disque entre-temps : rien n'est effacé
-        assert!(safe_to_delete_with(&g, &one, |_| false).is_empty());
+        assert!(safe_to_delete_with(&g, &one, |_| false, |a, b| a == b).is_empty());
     }
 
     #[test]
@@ -309,5 +320,25 @@ mod tests {
             show.episodes.push(crate::models::Episode { season: 1, episode: 1, path: p.into(), ..Default::default() });
         }
         assert!(find(&[show]).is_empty());
+    }
+
+    #[test]
+    fn same_physical_file_through_two_paths_is_never_a_duplicate() {
+        // « Z:\Films » et « \\NAS\video\Films » : simulé par « Films\..\Films »
+        let dir = std::env::temp_dir().join(format!("mm-dups-id-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("Films")).unwrap();
+        let a = dir.join("Films").join("Heat (1995).mkv");
+        std::fs::write(&a, b"x").unwrap();
+        let b = dir.join("Films").join("..").join("Films").join("Heat (1995).mkv");
+        let items = vec![movie("a", &a.to_string_lossy(), 2_000, "1080p"), movie("b", &b.to_string_lossy(), 2_000, "1080p")];
+        assert!(find(&items).is_empty(), "un seul fichier sur le disque");
+        // groupe ancien (calculé avant) : la « copie gardée » est le fichier lui-même, rien n'est effacé
+        let g = vec![DupGroup {
+            key: "m42".into(), title: "Heat".into(), label: None, year: None, poster_path: None, kind: Kind::Movie,
+            files: items.iter().map(|i| DupFile { item_id: i.id.clone(), path: i.path.clone(), size: 1, resolution: String::new(), hdr: String::new(), source: String::new(), keep: false }).collect(),
+        }];
+        assert!(safe_to_delete(&g, &[a.to_string_lossy().to_string()]).is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -155,7 +155,8 @@ pub struct Settings {
     pub check_on_startup: bool,
     /// compteur anonyme d'utilisation (une fois par jour : seulement la version de l'appli), désactivable
     pub usage_ping: bool,
-    /// Jeton GitHub (lecture du dépôt privé des mises à jour). Vide = connexion GitHub CLI du PC.
+    /// Ancien jeton GitHub des mises à jour : plus utilisé, gardé pour relire les anciens réglages,
+    /// jamais exporté.
     pub github_token: String,
     /// Film/série déjà dans la langue des sous-titres (piste audio) : sous-titres non nécessaires
     pub subs_skip_if_audio: bool,
@@ -179,6 +180,39 @@ pub struct Settings {
     pub player_pass: String,
     /// réglages mis de côté pour chaque lecteur (« jellyfin », « plex »…) : changer de lecteur ne mélange pas les adresses et clés
     pub player_saved: std::collections::HashMap<String, PlayerConn>,
+}
+
+impl Settings {
+    /// Copie pour un fichier de sauvegarde : les clés API restent (voulu : la sauvegarde sert à tout
+    /// retrouver sur un autre PC), les mots de passe et le jeton GitHub sont retirés.
+    pub fn for_export(&self) -> Settings {
+        let mut s = self.clone();
+        s.os_password.clear();
+        s.player_pass.clear();
+        s.github_token.clear();
+        for c in s.player_saved.values_mut() {
+            c.pass.clear();
+        }
+        s
+    }
+
+    /// Après lecture d'une sauvegarde : un mot de passe absent du fichier garde celui déjà enregistré
+    /// sur ce PC (au lieu de l'effacer).
+    pub fn keep_secrets_from(&mut self, current: &Settings) {
+        let keep = |new: &mut String, old: &String| {
+            if new.is_empty() {
+                new.clone_from(old);
+            }
+        };
+        keep(&mut self.os_password, &current.os_password);
+        keep(&mut self.player_pass, &current.player_pass);
+        keep(&mut self.github_token, &current.github_token);
+        for (k, c) in self.player_saved.iter_mut() {
+            if let Some(old) = current.player_saved.get(k) {
+                keep(&mut c.pass, &old.pass);
+            }
+        }
+    }
 }
 
 /// Adresse et accès d'un lecteur, gardés quand on passe à un autre.
@@ -274,4 +308,27 @@ pub struct SearchResult {
     pub poster_path: Option<String>,
     pub backdrop_path: Option<String>,
     pub rating: f32,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn backups_keep_keys_but_never_passwords() {
+        let mut s = Settings { tmdb_token: "tmdb".into(), os_api_key: "os".into(), os_password: "secret".into(), player_key: "jf".into(), player_pass: "kodi".into(), github_token: "ghp".into(), ..Default::default() };
+        s.player_saved.insert("kodi".into(), PlayerConn { key: "k".into(), pass: "p".into(), ..Default::default() });
+        let e = s.for_export();
+        let json = serde_json::to_string(&e).unwrap();
+        assert!(!json.contains("secret") && !json.contains("\"kodi\":\"kodi\"") && !json.contains("ghp") && !json.contains("\"pass\":\"p\""), "{json}");
+        assert_eq!((e.tmdb_token.as_str(), e.os_api_key.as_str(), e.player_key.as_str(), e.player_saved["kodi"].key.as_str()), ("tmdb", "os", "jf", "k"));
+        // restauration sur ce PC : les mots de passe déjà enregistrés restent
+        let mut back = e.clone();
+        back.keep_secrets_from(&s);
+        assert_eq!((back.os_password.as_str(), back.player_pass.as_str(), back.player_saved["kodi"].pass.as_str()), ("secret", "kodi", "p"));
+        // nouveau PC : rien à garder, rien d'inventé
+        let mut fresh = e.clone();
+        fresh.keep_secrets_from(&Settings::default());
+        assert!(fresh.os_password.is_empty() && fresh.player_saved["kodi"].pass.is_empty());
+    }
 }

@@ -1,4 +1,5 @@
 use crate::models::{Library, MediaItem, Settings};
+use crate::util::LockExt;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -88,9 +89,9 @@ impl AppState {
     }
 
     pub fn save(&self) {
-        let _guard = self.save_lock.lock().unwrap();
+        let _guard = self.save_lock.locked();
         let json = {
-            let d = self.data.lock().unwrap();
+            let d = self.data.locked();
             // bibliothèque ajoutée ou retirée : racines à jour pour les bibliothèques imbriquées
             crate::scanner::set_library_roots(&self.dir, &d.libraries);
             match serde_json::to_string(&*d) {
@@ -103,29 +104,17 @@ impl AppState {
             }
         };
         let main = self.dir.join("library.json");
-        let tmp = self.dir.join("library.json.tmp");
-        match std::fs::write(&tmp, &json) {
-            Ok(()) => {
-                // garde la version précédente en secours
-                if main.exists() {
-                    if let Err(e) = std::fs::copy(&main, self.dir.join("library.json.bak")) {
-                        crate::diag::write("warn", &format!("enregistrement : copie de secours impossible ({e})"));
-                    }
-                }
-                // remplacement impossible (fichier tenu par un autre programme) : écriture directe
-                if let Err(e) = std::fs::rename(&tmp, &main) {
-                    crate::diag::write("warn", &format!("enregistrement : remplacement de library.json refusé ({e}), écriture directe"));
-                    match std::fs::write(&main, &json) {
-                        Ok(()) => { let _ = std::fs::remove_file(&tmp); }
-                        Err(e2) => crate::diag::write("error", &format!("enregistrement : écriture directe impossible ({e2})")),
-                    }
-                }
+        // garde la version précédente en secours
+        if main.exists() {
+            if let Err(e) = std::fs::copy(&main, self.dir.join("library.json.bak")) {
+                crate::diag::write("warn", &format!("enregistrement : copie de secours impossible ({e})"));
             }
-            Err(e) => {
-                crate::diag::write("warn", &format!("enregistrement : fichier temporaire impossible ({e}), écriture directe"));
-                if let Err(e2) = std::fs::write(&main, &json) {
-                    crate::diag::write("error", &format!("enregistrement : écriture impossible ({e2})"));
-                }
+        }
+        // « library.json.tmp » puis remplacement ; impossible (fichier tenu par un autre programme) : écriture directe
+        if let Err(e) = crate::util::write_atomic_with(&main, json.as_bytes(), ".tmp") {
+            crate::diag::write("warn", &format!("enregistrement : remplacement de library.json refusé ({e}), écriture directe"));
+            if let Err(e2) = std::fs::write(&main, &json) {
+                crate::diag::write("error", &format!("enregistrement : écriture directe impossible ({e2})"));
             }
         }
     }
@@ -143,16 +132,41 @@ impl AppState {
         BusyGuard(&self.busy)
     }
 
+    /// Prend le verrou « tâche en cours » seulement s'il est libre (sans attendre).
+    pub fn try_busy(&self) -> Option<BusyGuard<'_>> {
+        (!self.busy.swap(true, Ordering::SeqCst)).then(|| BusyGuard(&self.busy))
+    }
+
+    /// Attend (en bloquant, au plus `max`) qu'aucune tâche ne tourne et qu'aucun fichier ne bouge,
+    /// puis garde le verrou « tâche en cours » : rien de nouveau ne démarre. None : toujours occupé.
+    pub fn wait_idle_blocking(&self, max: std::time::Duration) -> Option<BusyGuard<'_>> {
+        let start = std::time::Instant::now();
+        loop {
+            if !self.is_moving() {
+                if let Some(g) = self.try_busy() {
+                    // les déplacements démarrent sous le verrou : plus rien ne peut commencer
+                    if !self.is_moving() {
+                        return Some(g);
+                    }
+                }
+            }
+            if start.elapsed() >= max {
+                return None;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(200));
+        }
+    }
+
     pub fn snapshot(&self) -> Data {
-        self.data.lock().unwrap().clone()
+        self.data.locked().clone()
     }
 
     pub fn settings(&self) -> Settings {
-        self.data.lock().unwrap().settings.clone()
+        self.data.locked().settings.clone()
     }
 
     pub fn put_item(&self, item: MediaItem) {
-        let mut d = self.data.lock().unwrap();
+        let mut d = self.data.locked();
         if let Some(slot) = d.items.iter_mut().find(|i| i.id == item.id) {
             *slot = item;
         }
@@ -161,7 +175,7 @@ impl AppState {
     /// Modifie l'élément tel qu'il est maintenant (et non une copie ancienne) : une tâche lancée
     /// en parallèle ne perd pas ses changements. Renvoie false si l'élément n'existe plus.
     pub fn update_item(&self, id: &str, f: impl FnOnce(&mut MediaItem)) -> bool {
-        let mut d = self.data.lock().unwrap();
+        let mut d = self.data.locked();
         match d.items.iter_mut().find(|i| i.id == id) {
             Some(it) => {
                 f(it);
@@ -173,16 +187,16 @@ impl AppState {
 
     /// Bibliothèques seules (sans copier tous les éléments)
     pub fn libraries(&self) -> Vec<Library> {
-        self.data.lock().unwrap().libraries.clone()
+        self.data.locked().libraries.clone()
     }
 
     pub fn get_items(&self, ids: &[String]) -> Vec<MediaItem> {
-        let d = self.data.lock().unwrap();
+        let d = self.data.locked();
         d.items.iter().filter(|i| ids.contains(&i.id)).cloned().collect()
     }
 
     pub fn library_root(&self, library_id: &str) -> Option<PathBuf> {
-        let d = self.data.lock().unwrap();
+        let d = self.data.locked();
         d.libraries.iter().find(|l| l.id == library_id).map(|l| PathBuf::from(&l.path))
     }
 }
@@ -234,6 +248,15 @@ mod tests {
             assert!(st.is_moving());
         }
         assert!(!st.is_moving());
+        // au repos : verrou pris tout de suite ; occupé : refus au bout du délai
+        let g = st.wait_idle_blocking(std::time::Duration::from_millis(10)).expect("au repos");
+        assert!(st.try_busy().is_none());
+        assert!(st.wait_idle_blocking(std::time::Duration::from_millis(10)).is_none());
+        drop(g);
+        let _m = st.moving_files();
+        assert!(st.wait_idle_blocking(std::time::Duration::from_millis(10)).is_none(), "fichiers en cours de déplacement");
+        drop(_m);
+        assert!(st.try_busy().is_some());
         let _ = std::fs::remove_dir_all(&st.dir);
     }
 }

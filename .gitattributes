@@ -1,0 +1,14 @@
+# fins de ligne LF dans le dépôt, quel que soit le PC
+* text=auto eol=lf
+
+# fichiers binaires : jamais modifiés par git
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.ico binary
+*.icns binary
+*.exe binary
+*.mp4 binary
+*.wav binary

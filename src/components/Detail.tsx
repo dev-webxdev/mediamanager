@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { isTopLayer, useFocusTrap } from "../focusTrap";
+import { useEscape, useFocusTrap } from "../focusTrap";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { LANG_NAMES, MediaItem, api, displayTitle, displayYear, formatSize, img, missingDetails, missingParts, sourceOf, unavailableLabels } from "../api";
 import { IconAlert, IconFolder, IconDownload, IconPlay, IconCheck, IconExternal, IconImage, IconPencil, IconRename, IconSearch, IconSparkles, IconTrash, IconX } from "../icons";
@@ -30,11 +30,7 @@ export function Detail({
 }) {
   const box = useRef<HTMLDivElement>(null);
   useFocusTrap(box);
-  useEffect(() => {
-    const k = (e: KeyboardEvent) => e.key === "Escape" && isTopLayer(box.current) && onClose();
-    window.addEventListener("keydown", k);
-    return () => window.removeEventListener("keydown", k);
-  }, [onClose]);
+  useEscape(box, onClose);
   const seasons = useMemo(() => {
     const m = new Map<number, MediaItem["episodes"]>();
     for (const e of item.episodes) m.set(e.season, [...(m.get(e.season) ?? []), e]);

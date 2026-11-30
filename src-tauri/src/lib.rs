@@ -16,6 +16,8 @@ mod models;
 mod nfo;
 mod notify;
 mod usage;
+mod util;
+mod paths;
 mod orphans;
 mod parse;
 mod rename;
@@ -37,6 +39,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Emitter, Manager, State};
 use tmdb::{s, year_of, Tmdb};
+use util::LockExt;
 
 type Res<T> = Result<T, String>;
 
@@ -127,9 +130,12 @@ fn allow_trailer(app: AppHandle, state: State<'_, AppState>, id: String) -> Res<
     Ok(Some(path.to_string_lossy().to_string()))
 }
 
-/// Ouvre le fichier bande-annonce avec le lecteur vidéo de Windows.
+/// Ouvre la bande-annonce d'un élément avec le lecteur vidéo de Windows. Le chemin est retrouvé ici
+/// (comme allow_trailer) : la page ne peut pas faire ouvrir n'importe quel fichier du disque.
 #[tauri::command]
-fn play_file(path: String) -> Res<()> {
+fn play_file(state: State<'_, AppState>, id: String) -> Res<()> {
+    let item = state.get_items(&[id]).into_iter().next().ok_or_else(|| tr!("Élément introuvable", "Item not found"))?;
+    let path = extra::item_trailer(&item).ok_or_else(|| tr!("Aucune bande-annonce téléchargée pour cet élément.", "No downloaded trailer for this item."))?;
     tauri_plugin_opener::open_path(&path, None::<&str>).map_err(err)
 }
 
@@ -172,12 +178,20 @@ fn anonymize_log(text: &str, max_chars: usize) -> String {
         // clés et jetons dans une adresse ou un message (api_key=…, token=…, Bearer …)
         (r#"(?i)(api_key|client_key|token|apikey|x-plex-token|password|pass)([=:]\s*)[^\s&"']+"#, "$1$2***"),
         (r"(?i)bearer\s+[A-Za-z0-9._-]+", "Bearer ***"),
+        // titres et noms cités dans les messages (« Heat », "Heat")
+        (r"«[^»\r\n]*»", "« … »"),
+        (r#""[^"\r\n]*""#, "\"…\""),
+        // serveur d'une adresse (http://nas.local:8096/… → http://<hôte>/…), le protocole reste
+        (r#"(?i)\b([a-z][a-z0-9+.-]*://)[^/\s:"'«»]+(:\d+)?"#, "${1}<hôte>"),
         // chemins Windows et réseau (noms de dossiers, de films, d'utilisateur)
         // (noms avec espaces : jusqu'à la dernière extension de la ligne, sinon jusqu'au bout de la ligne)
         (r#"\\\\[^"'«»|<>\r\n]*\.[A-Za-z0-9]{2,4}\b"#, "<réseau>"),
         (r#"\\\\[^"'«»|<>\r\n]*"#, "<réseau>"),
         (r#"(?i)\b[a-z]:\\[^"'«»|<>\r\n]*\.[a-z0-9]{2,4}\b"#, "<chemin>"),
         (r#"(?i)\b[a-z]:\\[^"'«»|<>\r\n]*"#, "<chemin>"),
+        // même chose écrit avec « / » (C:/Users/…)
+        (r#"(?i)\b[a-z]:/[^"'«»|<>\r\n]*\.[a-z0-9]{2,4}\b"#, "<chemin>"),
+        (r#"(?i)\b[a-z]:/[^"'«»|<>\r\n]*"#, "<chemin>"),
         // adresses IP et e-mails
         (r"\b\d{1,3}(\.\d{1,3}){3}(:\d+)?\b", "<ip>"),
         (r"[\w.+-]+@[\w-]+\.[\w.]+", "<e-mail>"),
@@ -216,13 +230,9 @@ async fn report_info(app: AppHandle) -> serde_json::Value {
 
 /// « Microsoft Windows [version 10.0.26100.1] », sans fenêtre noire qui clignote.
 fn windows_version() -> String {
+    use util::NoWindow;
     let mut cmd = std::process::Command::new("cmd");
-    cmd.args(["/C", "ver"]);
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
-    }
+    cmd.args(["/C", "ver"]).no_window();
     cmd.output().ok().map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).unwrap_or_default()
 }
 
@@ -272,15 +282,20 @@ async fn send_report(app: AppHandle, kind: String, title: String, message: Strin
 mod report_tests {
     #[test]
     fn the_shared_log_hides_paths_addresses_and_keys() {
-        let l = "info scan Z:\\films\\Mon Film (2020)\\Mon Film (2020).mkv ok\nerror http://192.168.1.50:8096/Library/Refresh?api_key=abcd1234 refused\nwarn \\\\NAS\\jellyfin\\films introuvable\nmail moi@exemple.fr";
+        let l = "info scan Z:\\films\\Mon Film (2020)\\Mon Film (2020).mkv ok\nerror http://192.168.1.50:8096/Library/Refresh?api_key=abcd1234 refused\nwarn \\\\NAS\\jellyfin\\films introuvable\nmail moi@exemple.fr\nping 10.0.0.7 perdu";
         let a = super::anonymize_log(l, 10_000);
-        assert!(!a.contains("Mon Film") && !a.contains("192.168") && !a.contains("abcd1234") && !a.contains("NAS") && !a.contains("moi@"), "{a}");
-        assert!(a.contains("<chemin>") && a.contains("<ip>") && a.contains("***") && a.contains("<réseau>"), "{a}");
+        assert!(!a.contains("Mon Film") && !a.contains("192.168") && !a.contains("abcd1234") && !a.contains("NAS") && !a.contains("moi@") && !a.contains("10.0.0.7"), "{a}");
+        assert!(a.contains("<chemin>") && a.contains("<ip>") && a.contains("***") && a.contains("<réseau>") && a.contains("http://<hôte>/Library"), "{a}");
+        // nom d'hôte, titres cités, chemins avec « / »
+        let l = "warn https://jellyfin.maison.lan:8920/Items refusé\nsuccess « Le Secret de Marie » : NFO écrit\nsuccess \"Mon Film\": done\nerror C:/Users/alice/Videos/film perso.mkv absent\ninfo file:///D:/Films/x.mkv";
+        let a = super::anonymize_log(l, 10_000);
+        assert!(!a.contains("maison") && !a.contains("Secret") && !a.contains("Mon Film") && !a.contains("alice") && !a.contains("Films/x"), "{a}");
+        assert!(a.contains("https://<hôte>/Items") && a.contains("« … »") && a.contains("\"…\"") && a.contains("<chemin>"), "{a}");
     }
 }
 
 fn emit_items(app: &AppHandle) {
-    let items = app.state::<AppState>().data.lock().unwrap().items.clone();
+    let items = app.state::<AppState>().data.locked().items.clone();
     let _ = app.emit("items", items);
 }
 
@@ -298,7 +313,7 @@ fn save_settings(state: State<'_, AppState>, settings: Settings) -> Res<()> {
     scanner::set_sub_langs_options(settings.subs_skip_if_audio);
     {
         // l'option « film déjà en français » s'applique tout de suite aux statuts
-        let mut d = state.data.lock().unwrap();
+        let mut d = state.data.locked();
         d.settings = settings;
         for it in d.items.iter_mut() {
             scanner::apply_embedded_subs(it);
@@ -322,12 +337,13 @@ fn rewatch(app: &AppHandle) {
 }
 
 /// Sauvegarde des réglages (clés, lecteurs, choix) et des bibliothèques dans un fichier : nouveau PC,
-/// réinstallation. Les mots de passe des lecteurs ne sont jamais enregistrés, donc jamais exportés.
+/// réinstallation. Les clés API y sont (voulu) ; les mots de passe (OpenSubtitles, Kodi) et le jeton
+/// GitHub n'y sont jamais.
 #[tauri::command]
 fn export_settings(app: AppHandle, state: State<'_, AppState>, path: String) -> Res<()> {
     let (settings, libraries) = {
-        let d = state.data.lock().unwrap();
-        (d.settings.clone(), d.libraries.clone())
+        let d = state.data.locked();
+        (d.settings.for_export(), d.libraries.clone())
     };
     let v = serde_json::json!({
         "app": "MediaManager",
@@ -351,20 +367,22 @@ async fn import_settings(app: AppHandle, state: State<'_, AppState>, path: Strin
         return Err(tr!("Ce fichier n'est pas une sauvegarde de MediaManager.", "This file is not a MediaManager backup."));
     }
     let mut settings: Settings = serde_json::from_value(v["settings"].clone()).map_err(err)?;
-    // la langue de l'interface reste celle de ce PC
-    settings.ui_language = state.settings().ui_language;
+    // la langue de l'interface reste celle de ce PC, et les mots de passe absents de la sauvegarde aussi
+    let current = state.settings();
+    settings.ui_language = current.ui_language.clone();
+    settings.keep_secrets_from(&current);
     let libs: Vec<Library> = serde_json::from_value(v["libraries"].clone()).unwrap_or_default();
     let checks = tauri::async_runtime::spawn_blocking(move || libs.into_iter().map(|l| { let ok = Path::new(&l.path).is_dir(); (l, ok) }).collect::<Vec<_>>())
         .await
         .map_err(err)?;
     let (mut added, mut missing) = (0, vec![]);
     {
-        let mut d = state.data.lock().unwrap();
+        let mut d = state.data.locked();
         d.settings = settings.clone();
         for (l, ok) in checks {
             if !ok {
                 missing.push(l.path);
-            } else if !d.libraries.iter().any(|x| same_path_lc(Path::new(&x.path), Path::new(&l.path))) {
+            } else if !d.libraries.iter().any(|x| paths::same(Path::new(&x.path), Path::new(&l.path))) {
                 d.libraries.push(l);
                 added += 1;
             }
@@ -383,13 +401,26 @@ async fn import_settings(app: AppHandle, state: State<'_, AppState>, path: Strin
 async fn add_library(app: AppHandle, state: State<'_, AppState>, path: String, kind: Kind) -> Res<Vec<Library>> {
     // NAS éteint : la vérification peut être longue, plus sur le fil de l'interface
     let p = path.clone();
-    if !tauri::async_runtime::spawn_blocking(move || Path::new(&p).is_dir()).await.unwrap_or(false) {
+    let existing: Vec<String> = state.libraries().into_iter().map(|l| l.path).collect();
+    // même dossier par un autre chemin (« Z:\Films » et « \\NAS\video\Films ») : ses fichiers
+    // passeraient pour des doublons, et « supprimer les doublons » effacerait la seule copie
+    let (is_dir, twin) = tauri::async_runtime::spawn_blocking(move || {
+        let is_dir = Path::new(&p).is_dir();
+        let twin = existing.into_iter().find(|e| !paths::same(Path::new(e), Path::new(&p)) && paths::same_file(Path::new(e), Path::new(&p)));
+        (is_dir, twin)
+    })
+    .await
+    .unwrap_or((false, None));
+    if !is_dir {
         return Err(tr!("Ce dossier n'existe pas.", "This folder does not exist."));
     }
+    if let Some(t) = twin {
+        return Err(tr!("Ce dossier est déjà dans tes bibliothèques, sous un autre chemin : {t}", "This folder is already in your libraries, under another path: {t}"));
+    }
     let libs = {
-        let mut d = state.data.lock().unwrap();
+        let mut d = state.data.locked();
         // même dossier écrit autrement (majuscules accentuées, « \ » final)
-        if d.libraries.iter().any(|l| same_path_lc(Path::new(&l.path), Path::new(&path))) {
+        if d.libraries.iter().any(|l| paths::same(Path::new(&l.path), Path::new(&path))) {
             return Err(tr!("Ce dossier est déjà dans tes bibliothèques.", "This folder is already in your libraries."));
         }
         let id = scanner::id_for(&PathBuf::from(format!("{path}|{kind:?}")));
@@ -406,7 +437,7 @@ async fn remove_library(app: AppHandle, state: State<'_, AppState>, id: String) 
     // attend la fin d'un scan en cours (sinon il remettrait les éléments de cette bibliothèque)
     let _busy = state.wait_busy(|| log(&app, "info", tr!("En attente de la fin de la tâche en cours…", "Waiting for the current task to finish…"))).await;
     let libs = {
-        let mut d = state.data.lock().unwrap();
+        let mut d = state.data.locked();
         d.libraries.retain(|l| l.id != id);
         d.items.retain(|i| i.library_id != id);
         d.libraries.clone()
@@ -487,7 +518,7 @@ async fn scan(app: AppHandle, state: State<'_, AppState>, full: Option<bool>) ->
                     log(&a, "error", tr!("Lecture interrompue dans {} : bibliothèque conservée telle quelle, relance un scan.", "Reading interrupted in {}: library kept as is, run a scan again.", lib.path));
                     all.extend(previous.values().filter(|p| p.library_id == lib.id).cloned());
                     // sa mémoire de dossiers n'est pas fiable : elle sera reconstruite au prochain scan
-                    new.lock().unwrap().retain(|k, _| !k.starts_with(&lib.path.to_lowercase()));
+                    new.locked().retain(|k, _| !k.starts_with(&lib.path.to_lowercase()));
                 }
             }
         }
@@ -509,7 +540,7 @@ async fn scan(app: AppHandle, state: State<'_, AppState>, full: Option<bool>) ->
             ta.cmp(&tb)
         });
         let n = all.len();
-        st.data.lock().unwrap().items = all;
+        st.data.locked().items = all;
         st.save();
         progress(&a, "scan", total, total, tr!("{n} élément(s) trouvés", "{n} item(s) found"), true);
         n
@@ -521,8 +552,7 @@ async fn scan(app: AppHandle, state: State<'_, AppState>, full: Option<bool>) ->
     // seulement les éléments jamais essayés ou en erreur passagère (pas les « Aucun résultat » définitifs)
     let unmatched: Vec<String> = state
         .data
-        .lock()
-        .unwrap()
+        .locked()
         .items
         .iter()
         .filter(|i| i.tmdb_id.is_none() && i.last_error.as_deref() != Some(NO_RESULT))
@@ -707,6 +737,19 @@ mod delete_tests {
         let serie = MediaItem { kind: Kind::Tv, path: nested.to_string_lossy().into(), ..Default::default() };
         assert!(delete_item_files(&serie, &root, &[nested.join("Kids")]).is_err());
         assert!(nested.join("Kids").join("Bluey - S01E01.mkv").exists());
+        // dossier qui regroupe plusieurs séries : seuls les épisodes connus sont effacés, jamais le dossier
+        let anime = root.join("Animés");
+        std::fs::create_dir_all(anime.join("One Piece").join("Season 01")).unwrap();
+        std::fs::create_dir_all(anime.join("Naruto")).unwrap();
+        let ep1 = anime.join("One Piece").join("Season 01").join("One Piece - S01E01.mkv");
+        std::fs::write(&ep1, b"x").unwrap();
+        std::fs::write(anime.join("Naruto").join("Naruto - S01E01.mkv"), b"x").unwrap();
+        std::fs::write(anime.join("Naruto").join("Naruto - S01E02.mkv"), b"x").unwrap();
+        let ep = Episode { path: ep1.to_string_lossy().into(), season: 1, episode: 1, ..Default::default() };
+        let serie = MediaItem { kind: Kind::Tv, path: anime.to_string_lossy().into(), episodes: vec![ep], ..Default::default() };
+        delete_item_files(&serie, &root, &[]).unwrap();
+        assert!(!ep1.exists());
+        assert!(anime.join("Naruto").join("Naruto - S01E02.mkv").exists(), "les autres séries du dossier restent");
         let _ = std::fs::remove_dir_all(&root);
     }
 }
@@ -869,11 +912,15 @@ async fn set_image(app: AppHandle, state: State<'_, AppState>, id: String, kind:
     // attend une génération/un scan en cours : en se terminant ils remettraient l'ancienne image
     let _busy = state.wait_busy(|| log(&app, "info", tr!("En attente de la fin de la tâche en cours…", "Waiting for the current task to finish…"))).await;
     let mut item = state.get_items(&[id]).into_iter().next().ok_or_else(|| tr!("Élément introuvable", "Item not found"))?;
-    let root = state.library_root(&item.library_id).unwrap_or_default();
+    let root = state.library_root(&item.library_id).ok_or_else(|| tr!("Bibliothèque introuvable", "Library not found"))?;
     let bytes = tmdb::http_client().get(custom::full_url(&value)).send().await.map_err(err)?.error_for_status().map_err(err)?.bytes().await.map_err(err)?;
+    if !custom::is_image(&bytes) {
+        return Err(tr!("Le fichier reçu n'est pas une image : rien n'a été remplacé.", "The downloaded file is not an image: nothing was replaced."));
+    }
     let targets = custom::targets(&item, &root, &kind);
     for t in &targets {
-        tokio::fs::write(t, &bytes).await.map_err(|e| tr!("{} : {e}", "{}: {e}", t.display()))?;
+        // écriture sûre : une coupure ne laisse jamais une image à moitié écrite
+        util::write_atomic_async(t, &bytes).await.map_err(|e| tr!("{} : {e}", "{}: {e}", t.display()))?;
     }
     item.art.insert(kind.clone(), value.clone());
     // l'appli affiche aussi la nouvelle image
@@ -1171,7 +1218,7 @@ async fn disk_space(state: State<'_, AppState>) -> Res<Vec<DiskSpace>> {
 fn delete_item_files(item: &MediaItem, root: &Path, others: &[PathBuf]) -> Result<u64, String> {
     let guard = |p: &Path| -> Result<(), String> {
         // jamais la racine d'une bibliothèque ni un dossier en dehors
-        if same_path_lc(p, root) || !p.starts_with(root) {
+        if paths::same(p, root) || !p.starts_with(root) {
             return Err(tr!("refusé : {} n'est pas dans la bibliothèque", "refused: {} is not inside the library", p.display()));
         }
         // ni un dossier qui contient une autre bibliothèque (bibliothèques imbriquées)
@@ -1189,12 +1236,12 @@ fn delete_item_files(item: &MediaItem, root: &Path, others: &[PathBuf]) -> Resul
             let freed = duplicates::delete_with_sidecars(&video).map_err(|e| tr!("{} : {e}", "{}: {e}", video.display()))?;
             // film seul dans son dossier : images au nom générique, puis le dossier s'il est vide
             if let (true, Some(dir)) = (alone && !dir.as_deref().is_some_and(|d| trash::holds_library(d, others)), dir) {
-                for f in ["poster.jpg", "fanart.jpg", "folder.jpg", "cover.jpg", "landscape.jpg", "clearlogo.png", "logo.png", "banner.jpg", "movie.nfo", "Thumbs.db", "desktop.ini"] {
-                    if std::fs::remove_file(dir.join(f)).is_ok() {
-                        trash::purge_nas_copy(&dir.join(f));
+                for f in trash::folder_files(&dir) {
+                    if std::fs::remove_file(&f).is_ok() {
+                        trash::purge_nas_copy(&f);
                     }
                 }
-                if !same_path_lc(&dir, root) {
+                if !paths::same(&dir, root) {
                     let _ = std::fs::remove_dir(&dir);
                 }
             }
@@ -1204,11 +1251,13 @@ fn delete_item_files(item: &MediaItem, root: &Path, others: &[PathBuf]) -> Resul
             let sd = PathBuf::from(&item.path);
             if sd.is_dir() {
                 guard(&sd)?;
-                std::fs::remove_dir_all(&sd).map_err(|e| tr!("{} : {e}", "{}: {e}", sd.display()))?;
-                trash::purge_nas_copy(&sd);
+            }
+            // dossier qui regroupe plusieurs séries (« Animés ») : jamais effacé en entier
+            if sd.is_dir() && !scanner::is_show_container(&sd) {
+                trash::remove_dir_and_purge(&sd).map_err(|e| tr!("{} : {e}", "{}: {e}", sd.display()))?;
                 Ok(item.size)
             } else {
-                // épisodes en vrac (pas de dossier de série) : seulement leurs fichiers
+                // épisodes en vrac ou dossier commun à plusieurs séries : seulement leurs fichiers
                 let mut freed = 0;
                 for e in &item.episodes {
                     let v = PathBuf::from(&e.path);
@@ -1219,11 +1268,6 @@ fn delete_item_files(item: &MediaItem, root: &Path, others: &[PathBuf]) -> Resul
             }
         }
     }
-}
-
-fn same_path_lc(a: &Path, b: &Path) -> bool {
-    let n = |p: &Path| p.to_string_lossy().trim_end_matches(['\\', '/']).to_lowercase();
-    n(a) == n(b)
 }
 
 /// Supprime définitivement des films / séries choisis par l'utilisateur (avec confirmation dans l'appli).
@@ -1241,7 +1285,7 @@ async fn delete_items(app: AppHandle, state: State<'_, AppState>, ids: Vec<Strin
         let (mut done, mut freed, mut errors, mut moves) = (vec![], 0u64, vec![], vec![]);
         for (item, root) in &todo {
             // les autres bibliothèques (imbriquées dans celle-ci ou l'inverse) ne partent jamais avec un élément
-            let others: Vec<PathBuf> = all_roots.iter().filter(|r| !same_path_lc(r, root)).cloned().collect();
+            let others: Vec<PathBuf> = all_roots.iter().filter(|r| !paths::same(r, root)).cloned().collect();
             let r = if permanent {
                 delete_item_files(item, root, &others)
             } else {
@@ -1264,7 +1308,7 @@ async fn delete_items(app: AppHandle, state: State<'_, AppState>, ids: Vec<Strin
     .await
     .map_err(err)?;
     let done_ids: Vec<String> = done.iter().map(|i| i.id.clone()).collect();
-    state.data.lock().unwrap().items.retain(|i| !done_ids.contains(&i.id));
+    state.data.locked().items.retain(|i| !done_ids.contains(&i.id));
     if !permanent && !done.is_empty() {
         let label = match done.as_slice() {
             [one] => tr!("Corbeille : « {} »", "Trash: \"{}\"", one.title.clone().unwrap_or_else(|| one.guess_title.clone())),
@@ -1370,7 +1414,7 @@ async fn delete_duplicates(app: AppHandle, state: State<'_, AppState>, paths: Ve
         history::push(&state.dir, "delete", tr!("Doublons : {} fichier(s) à la corbeille", "Duplicates: {} file(s) to the trash", done.len()), moves, removed);
     }
     {
-        let mut d = state.data.lock().unwrap();
+        let mut d = state.data.locked();
         d.items.retain(|i| !(i.kind == Kind::Movie && gone.contains(&i.path.to_lowercase())));
         for i in d.items.iter_mut() {
             i.episodes.retain(|e| !gone.contains(&e.path.to_lowercase()));
@@ -1462,7 +1506,7 @@ async fn fill_genres(app: AppHandle, state: State<'_, AppState>) -> Res<usize> {
         .await;
     let mut n = 0;
     {
-        let mut d = state.data.lock().unwrap();
+        let mut d = state.data.locked();
         for (id, v) in &found {
             if let Some(it) = d.items.iter_mut().find(|i| &i.id == id) {
                 let g: Vec<String> = v["genres"].as_array().map(|a| a.iter().filter_map(|x| s(x, "name")).collect()).unwrap_or_default();
@@ -1551,7 +1595,7 @@ async fn needs_rename(state: State<'_, AppState>) -> Res<Vec<String>> {
         });
         // journal technique : seulement les éléments qui viennent d'apparaître dans « À renommer »
         static LAST: std::sync::Mutex<Option<std::collections::HashSet<String>>> = std::sync::Mutex::new(None);
-        let mut last = LAST.lock().unwrap();
+        let mut last = LAST.locked();
         if let Some(prev) = last.as_ref() {
             for (id, why) in flagged.iter().filter(|(id, _)| !prev.contains(id)).take(20) {
                 diag::write("debug", &format!("à renommer (nouveau) {id} : {why}"));
@@ -1584,7 +1628,7 @@ async fn remap_items(state: &AppState, moves: &[(String, String)], new_paths: &H
     let all_libs = state.libraries();
     let libs: HashMap<String, PathBuf> = all_libs.iter().map(|l| (l.id.clone(), PathBuf::from(&l.path))).collect();
     let changed: Vec<(MediaItem, PathBuf)> = {
-        let mut d = state.data.lock().unwrap();
+        let mut d = state.data.locked();
         let mut out = vec![];
         for item in d.items.iter_mut() {
             let before = item.path.clone();
@@ -1595,10 +1639,7 @@ async fn remap_items(state: &AppState, moves: &[(String, String)], new_paths: &H
             let mut changed = before != item.path;
             // déplacé dans une autre bibliothèque (« Déplacer vers… » films → films_enfants) : il en fait partie
             // (seulement s'il est sorti de la sienne : bibliothèques imbriquées « Films\Kids »)
-            let outside = |root: &PathBuf| {
-                let (p, r) = (item.path.replace('/', "\\").to_lowercase(), root.to_string_lossy().replace('/', "\\").trim_end_matches('\\').to_lowercase());
-                !p.starts_with(&format!("{r}\\"))
-            };
+            let outside = |root: &PathBuf| !paths::is_inside(Path::new(&item.path), root);
             if changed && item.kind == Kind::Movie && libs.get(&item.library_id).map(outside).unwrap_or(false) {
                 if let Some(l) = move_to::library_of(Path::new(&item.path), &all_libs) {
                     if l.id != item.library_id && l.kind == Kind::Movie {
@@ -1634,7 +1675,7 @@ async fn remap_items(state: &AppState, moves: &[(String, String)], new_paths: &H
     .await
     .unwrap_or_default();
     // seuls les états relus sont repris, si les chemins n'ont pas changé entre-temps
-    let mut d = state.data.lock().unwrap();
+    let mut d = state.data.locked();
     for new in refreshed {
         if let Some(it) = d.items.iter_mut().find(|i| i.id == new.id && i.path == new.path) {
             it.status = new.status;
@@ -1647,12 +1688,51 @@ async fn remap_items(state: &AppState, moves: &[(String, String)], new_paths: &H
     }
 }
 
+/// Tous les chemins du plan (sources, destinations, dossiers à retirer) sont strictement dans une
+/// bibliothèque (jamais sa racine elle-même).
+fn plan_inside_libraries(plan: &Plan, roots: &[PathBuf]) -> bool {
+    // « ..\ » refusé : il ferait sortir de la bibliothèque un chemin qui semble dedans
+    let inside = |p: &str| {
+        let p = Path::new(p);
+        !p.components().any(|c| matches!(c, std::path::Component::ParentDir)) && roots.iter().any(|r| paths::is_inside(p, r))
+    };
+    plan.ops.iter().all(|op| match op {
+        rename::Op::Move { from, to } => inside(from) && inside(to),
+        rename::Op::RemoveDirIfEmpty { path } => inside(path),
+    }) && plan.new_item_path.as_deref().is_none_or(inside)
+}
+
+#[cfg(test)]
+mod rename_guard_tests {
+    use super::*;
+
+    #[test]
+    fn plans_outside_libraries_are_refused() {
+        let roots = vec![PathBuf::from(r"Z:\Films"), PathBuf::from(r"\\NAS\video\Séries")];
+        let plan = |ops: Vec<rename::Op>| Plan { item_id: "x".into(), title: "T".into(), kind: Kind::Movie, changes: vec![], ops, conflict: None, new_item_path: None, warnings: vec![] };
+        let mv = |f: &str, t: &str| rename::Op::Move { from: f.into(), to: t.into() };
+        assert!(plan_inside_libraries(&plan(vec![mv(r"Z:\Films\a.mkv", r"z:/films/A (2000)/A (2000).mkv")]), &roots));
+        assert!(plan_inside_libraries(&plan(vec![mv(r"\\nas\VIDEO\Séries\Dark", r"\\NAS\video\Séries\Dark (2017)")]), &roots));
+        assert!(!plan_inside_libraries(&plan(vec![mv(r"C:\Windows\System32\x.dll", r"Z:\Films\x.dll")]), &roots));
+        assert!(!plan_inside_libraries(&plan(vec![mv(r"Z:\Films\a.mkv", r"Z:\Films 2\a.mkv")]), &roots));
+        assert!(!plan_inside_libraries(&plan(vec![mv(r"Z:\Films", r"Z:\Autre")]), &roots), "jamais la racine");
+        assert!(!plan_inside_libraries(&plan(vec![rename::Op::RemoveDirIfEmpty { path: r"C:\Users".into() }]), &roots));
+        assert!(!plan_inside_libraries(&plan(vec![mv(r"Z:\Films\a.mkv", r"Z:\Films\..\Windows\a.mkv")]), &roots));
+    }
+}
+
 #[tauri::command]
 async fn apply_rename(app: AppHandle, state: State<'_, AppState>, plans: Vec<Plan>, label: Option<String>) -> Res<RenameResult> {
     let _busy = state.wait_busy(|| log(&app, "info", tr!("En attente de la fin de la tâche en cours…", "Waiting for the current task to finish…"))).await;
     let _moving = state.moving_files();
+    // chaque déplacement doit partir d'une bibliothèque et y arriver (les plans viennent de la page)
+    let roots: Vec<PathBuf> = state.libraries().iter().map(|l| PathBuf::from(&l.path)).collect();
+    let (plans, refused): (Vec<Plan>, Vec<Plan>) = plans.into_iter().partition(|p| plan_inside_libraries(p, &roots));
     let plans2 = plans.clone();
-    let (moves, errors, ok_items) = tauri::async_runtime::spawn_blocking(move || rename::apply(&plans2)).await.map_err(err)?;
+    let (moves, mut errors, ok_items) = tauri::async_runtime::spawn_blocking(move || rename::apply(&plans2)).await.map_err(err)?;
+    for p in &refused {
+        errors.push(tr!("{} : refusé, un chemin est en dehors de tes bibliothèques", "{}: refused, a path is outside your libraries", p.title));
+    }
     // nouveau chemin de chaque élément renommé, puis état relu sur le disque avec ce chemin
     let new_paths: HashMap<String, String> =
         plans.iter().filter(|p| ok_items.contains(&p.item_id)).filter_map(|p| Some((p.item_id.clone(), p.new_item_path.clone()?))).collect();
@@ -1712,7 +1792,7 @@ async fn undo_entry_inner(app: &AppHandle, state: &AppState, id: String) -> Res<
         .await
         .map_err(err)?;
         {
-            let mut d = state.data.lock().unwrap();
+            let mut d = state.data.locked();
             for it in &e.items {
                 if !d.items.iter().any(|i| i.id == it.id) {
                     d.items.push(it.clone());
@@ -1745,11 +1825,11 @@ fn history_list(state: State<'_, AppState>) -> Vec<history::Summary> {
     history::summaries(&state.dir)
 }
 
-/// Efface tout l'historique (les fichiers ne bougent pas).
+/// Efface l'historique (les fichiers ne bougent pas), sauf les mises à la corbeille encore annulables.
 #[tauri::command]
 fn history_clear(app: AppHandle, state: State<'_, AppState>) {
     history::clear(&state.dir);
-    log(&app, "info", tr!("Historique effacé", "History cleared"));
+    log(&app, "info", tr!("Historique effacé (les mises à la corbeille restent annulables)", "History cleared (trash actions can still be undone)"));
 }
 
 // ───────────────────────── Mise à jour de l'appli ─────────────────────────
@@ -1768,14 +1848,22 @@ async fn download_update(app: AppHandle, pending: State<'_, update::Pending>, re
 }
 
 /// Applique la mise à jour téléchargée maintenant (et relance l'appli si restart).
+/// Synchrone (update::apply ne doit pas tourner sur le fil asynchrone) : attend d'abord, au plus
+/// 30 s, qu'aucun fichier ne soit en train de bouger, sinon l'appli quitterait en plein déplacement.
 #[tauri::command]
-fn apply_update(ready: State<'_, update::Ready>, restart: bool) -> Res<()> {
+fn apply_update(state: State<'_, AppState>, ready: State<'_, update::Ready>, restart: bool) -> Res<()> {
+    let _busy = state.wait_idle_blocking(std::time::Duration::from_secs(30)).ok_or_else(|| {
+        tr!(
+            "Une tâche est en cours (fichiers en train d'être déplacés ou analysés) : la mise à jour s'installera quand elle sera finie. Réessaie dans un moment.",
+            "A task is running (files being moved or analyzed): the update will install once it is done. Try again in a moment."
+        )
+    })?;
     update::apply(&ready, restart).map_err(err)
 }
 
 #[tauri::command]
 async fn install_update(app: AppHandle, pending: State<'_, update::Pending>) -> Res<()> {
-    let u = pending.0.lock().unwrap().take().ok_or_else(|| tr!("Aucune mise à jour en attente", "No pending update"))?;
+    let u = pending.0.locked().take().ok_or_else(|| tr!("Aucune mise à jour en attente", "No pending update"))?;
     let a = app.clone();
     let mut got: u64 = 0;
     u.download_and_install(
@@ -1838,7 +1926,7 @@ async fn analyze_quality(app: AppHandle, state: State<'_, AppState>, full: Optio
     .map_err(err)?;
     let mut ok = 0;
     {
-        let mut d = state.data.lock().unwrap();
+        let mut d = state.data.locked();
         for (id, info) in results {
             let Some(info) = info else { continue };
             if let Some(it) = d.items.iter_mut().find(|i| i.id == id) {
@@ -1906,7 +1994,7 @@ async fn missing_episodes(app: AppHandle, state: State<'_, AppState>, force: Opt
     let cache_file = state.dir.join("cache-shows.json");
     let mut cache: ShowCache = std::fs::read_to_string(&cache_file).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
     let today = missing::today();
-    let shows: Vec<MediaItem> = state.data.lock().unwrap().items.iter().filter(|i| i.kind == Kind::Tv && i.tmdb_id.is_some()).cloned().collect();
+    let shows: Vec<MediaItem> = state.data.locked().items.iter().filter(|i| i.kind == Kind::Tv && i.tmdb_id.is_some()).cloned().collect();
     let total = shows.len();
     let mut futs = Vec::new();
     for sh in &shows {

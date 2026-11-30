@@ -7,6 +7,9 @@ function Poster({ item }: { item: MediaItem }) {
   const [loaded, setLoaded] = useState(false);
   const [failed, setFailed] = useState(false);
   const src = img(item.posterPath, "w342");
+  // nouvelle affiche (après identification ou génération) : on repart de zéro
+  const [shown, setShown] = useState(src);
+  if (shown !== src) { setShown(src); setLoaded(false); setFailed(false); }
   return (
     <div className="poster">
       {(!src || failed || !loaded) && (
@@ -16,7 +19,7 @@ function Poster({ item }: { item: MediaItem }) {
         </div>
       )}
       {src && !failed && (
-        <img src={src} loading="lazy" decoding="async" className={loaded ? "loaded" : ""} onLoad={() => setLoaded(true)} onError={() => setFailed(true)} alt="" draggable={false} />
+        <img key={src} src={src} loading="lazy" decoding="async" className={loaded ? "loaded" : ""} onLoad={() => setLoaded(true)} onError={() => setFailed(true)} alt="" draggable={false} />
       )}
       <div className="shade" />
     </div>
@@ -75,7 +78,7 @@ export const Row = memo(function Row({
       <div className="check" onClick={(e) => { e.stopPropagation(); onToggle(item.id, e.shiftKey); }}>
         {selected && <IconCheck width={13} height={13} color="white" strokeWidth={3} />}
       </div>
-      <div className="lrow-img">{src && <img src={src} loading="lazy" decoding="async" alt="" draggable={false} />}</div>
+      <div className="lrow-img">{src && <img key={src} src={src} loading="lazy" decoding="async" alt="" draggable={false} />}</div>
       <div className="lrow-t"><b title={displayTitle(item)}>{displayTitle(item)}</b>{attention && <span className="todo-dot inline" title={t("Il reste quelque chose à faire")} />}<small>{item.genres?.slice(0, 2).map(genreName).join(", ")}</small></div>
       <span className="lrow-c">{displayYear(item) ?? "—"}</span>
       <span className="lrow-c">{item.kind === "tv" ? t("{n} ép.", { n: item.episodes.length }) : quality || "—"}</span>

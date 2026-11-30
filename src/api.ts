@@ -300,7 +300,6 @@ export const api = {
   /** Langue audio indiquée à la main (fichiers sans langue), null pour retirer */
   setAudioLang: (ids: string[], lang: string | null) => invoke<void>("set_audio_lang", { ids, lang }),
   confirmMatch: (ids: string[]) => invoke<number>("confirm_match", { ids }),
-  unmatch: (ids: string[]) => invoke<void>("unmatch", { ids }),
   /** `rewrite` : refaire les fichiers choisis même s'ils existent déjà */
   generate: (ids: string[], options: GenOptions, rewrite = false) =>
     invoke<{ ok: number; failed: number; subtitlesQuota: boolean; subtitlesUnavailable: boolean }>("generate", { ids, options, rewrite }),
@@ -358,7 +357,8 @@ export const api = {
   ytdlpAvailable: () => invoke<boolean>("ytdlp_available"),
   allowTrailer: (id: string) => invoke<string | null>("allow_trailer", { id }),
   trailerInfo: (id: string) => invoke<{ local: string | null; youtube: string | null }>("trailer_info", { id }),
-  playFile: (path: string) => invoke<void>("play_file", { path }),
+  /** lit la bande-annonce locale du film dans le lecteur de Windows (le chemin est retrouvé côté Rust) */
+  playFile: (id: string) => invoke<void>("play_file", { id }),
   downloadTrailer: (id: string) => invoke<string>("download_trailer", { id }),
 };
 

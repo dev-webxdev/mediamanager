@@ -1,5 +1,6 @@
-// Mise à jour silencieuse depuis le dépôt GitHub privé (versions signées, vérifiées avant installation) :
-// trouvée et téléchargée en arrière-plan, installée sans fenêtre à la fermeture de l'appli.
+// Mise à jour silencieuse depuis le dépôt public dev-webxdev/mediamanager (versions signées, vérifiées avant installation,
+// fichiers de mise à jour publiés sur sa branche « mises-a-jour ») : trouvée et téléchargée en arrière-plan,
+// installée sans fenêtre à la fermeture de l'appli.
 import { invoke } from "@tauri-apps/api/core";
 
 export interface UpdateInfo {

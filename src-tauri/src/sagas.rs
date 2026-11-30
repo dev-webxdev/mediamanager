@@ -122,7 +122,7 @@ pub fn detect(items: &[MediaItem], roots: &BTreeMap<String, PathBuf>) -> Vec<Sag
     }
     // sagas de chaque dossier : un dossier qui contient deux sagas n'est dédié à aucune
     // (table indexée par dossier : évite de reparcourir toute la bibliothèque pour chaque saga)
-    let dkey = |p: &Path| p.to_string_lossy().trim_end_matches(['\\', '/']).to_lowercase();
+    let dkey = crate::paths::norm;
     let mut sagas_in_dir: std::collections::HashMap<String, std::collections::HashSet<u64>> = Default::default();
     for it in items.iter().filter(|i| i.kind == Kind::Movie) {
         if let (Some(c), Some(d)) = (it.collection_id, Path::new(&it.path).parent()) {

@@ -60,6 +60,11 @@ pub fn is_ignored_dir(name: &str) -> bool {
     n.starts_with('.') || IGNORED_DIRS.contains(&n.as_str())
 }
 
+/// Dossier de saison (« Season 01 », « Saison 2 », « S03 », « Specials »).
+pub fn is_season_dir(name: &str) -> bool {
+    SEASON_DIR.is_match(name) || SPECIALS_DIR.is_match(name)
+}
+
 pub fn is_sample(p: &Path, size: u64) -> bool {
     let stem = p.file_stem().and_then(|s| s.to_str()).unwrap_or("").to_lowercase();
     (is_extra_name(&stem) && size < 400 * 1024 * 1024) || stem.ends_with("-trailer")

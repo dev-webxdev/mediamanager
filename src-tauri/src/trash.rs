@@ -2,6 +2,7 @@
 //! `<bibliothèque>\.corbeille-mediamanager\<date>\…` (même disque : instantané, rien n'est recopié).
 //! La dernière suppression peut être annulée ; la corbeille se vide toute seule après 7 jours.
 use crate::models::{Kind, MediaItem};
+use crate::paths::{is_under, same};
 use crate::scanner::{dir_files, is_alone};
 use std::path::{Path, PathBuf};
 
@@ -12,20 +13,10 @@ pub fn trash_root(root: &Path) -> PathBuf {
     root.join(DIR)
 }
 
-fn same(a: &Path, b: &Path) -> bool {
-    let n = |p: &Path| p.to_string_lossy().trim_end_matches(['\\', '/']).to_lowercase();
-    n(a) == n(b)
-}
-
 /// `dir` est (ou contient) la racine d'une autre bibliothèque (bibliothèques imbriquées) :
 /// jamais déplacé ni effacé en entier avec un film ou une série.
 pub fn holds_library(dir: &Path, others: &[PathBuf]) -> bool {
-    let n = |p: &Path| p.to_string_lossy().replace('/', "\\").trim_end_matches('\\').to_lowercase();
-    let d = n(dir);
-    others.iter().any(|r| {
-        let r = n(r);
-        !r.is_empty() && (r == d || r.starts_with(&format!("{d}\\")))
-    })
+    others.iter().any(|r| is_under(r, dir))
 }
 
 /// Déplace `p` (fichier ou dossier) dans la corbeille, en gardant son chemin relatif.
@@ -45,9 +36,25 @@ fn move_one(p: &Path, root: &Path, stamp: &str, moves: &mut Vec<(String, String)
     if let Some(parent) = to.parent() {
         std::fs::create_dir_all(parent).map_err(|e| format!("{} : {e}", parent.display()))?;
     }
-    std::fs::rename(p, &to).map_err(|e| format!("{} : {e}", p.display()))?;
+    // autre disque ou partage (dossier monté dans la bibliothèque) : copie vérifiée puis effacement
+    crate::util::move_path(p, &to).map_err(|e| format!("{} : {e}", p.display()))?;
     moves.push((p.to_string_lossy().into(), to.to_string_lossy().into()));
     Ok(())
+}
+
+/// Fichiers au nom générique d'un dossier de film (« poster.jpg », « movie.nfo »…) : ils appartiennent
+/// au film quand il est seul dans son dossier.
+pub const FOLDER_FILES: [&str; 11] =
+    ["poster.jpg", "fanart.jpg", "folder.jpg", "cover.jpg", "landscape.jpg", "clearlogo.png", "logo.png", "banner.jpg", "movie.nfo", "Thumbs.db", "desktop.ini"];
+
+/// Les fichiers de FOLDER_FILES présents dans `dir` (avec leur vrai nom, majuscules comprises).
+pub fn folder_files(dir: &Path) -> Vec<PathBuf> {
+    let Ok(rd) = std::fs::read_dir(dir) else { return vec![] };
+    rd.flatten()
+        .filter(|e| e.file_type().is_ok_and(|t| t.is_file()))
+        .filter(|e| FOLDER_FILES.iter().any(|f| e.file_name().to_string_lossy().eq_ignore_ascii_case(f)))
+        .map(|e| e.path())
+        .collect()
 }
 
 /// Une vidéo et tout ce qui porte son nom (NFO, images, sous-titres).
@@ -107,11 +114,16 @@ fn move_item_inner(item: &MediaItem, root: &Path, stamp: &str, others: &[PathBuf
         Kind::Movie => {
             let video = PathBuf::from(&item.path);
             let dir = video.parent().map(Path::to_path_buf).ok_or_else(|| tr!("chemin invalide", "invalid path"))?;
-            if is_alone(&video, root) && !same(&dir, root) && !holds_library(&dir, others) {
-                // film seul dans son dossier : le dossier entier (images au nom générique comprises)
-                move_one(&dir, root, stamp, moves)?;
-            } else {
-                move_video(&video, root, stamp, moves)?;
+            let alone = is_alone(&video, root) && !same(&dir, root) && !holds_library(&dir, others);
+            // seulement les fichiers du film (vidéo, NFO, images, sous-titres, bande-annonce) : jamais
+            // les autres fichiers posés dans son dossier
+            move_video(&video, root, stamp, moves)?;
+            if alone {
+                // film seul dans son dossier : ses images au nom générique aussi, puis le dossier s'il est vide
+                for p in folder_files(&dir) {
+                    move_one(&p, root, stamp, moves)?;
+                }
+                let _ = std::fs::remove_dir(&dir);
             }
         }
         Kind::Tv => {
@@ -119,7 +131,12 @@ fn move_item_inner(item: &MediaItem, root: &Path, stamp: &str, others: &[PathBuf
             if holds_library(&sd, others) {
                 return Err(tr!("refusé : {} contient une autre bibliothèque", "refused: {} contains another library", sd.display()));
             }
-            if sd.is_dir() {
+            // la racine d'une bibliothèque (ou un dossier en dehors) n'est jamais une série
+            if sd.is_dir() && !crate::paths::is_inside(&sd, root) {
+                return Err(tr!("refusé : {} n'est pas dans la bibliothèque", "refused: {} is not in the library", sd.display()));
+            }
+            // dossier qui regroupe plusieurs séries : seulement les fichiers des épisodes
+            if sd.is_dir() && !crate::scanner::is_show_container(&sd) {
                 move_one(&sd, root, stamp, moves)?;
             } else {
                 for e in &item.episodes {
@@ -143,7 +160,7 @@ pub fn restore(moves: &[(String, String)]) -> Vec<String> {
         if let Some(p) = from.parent() {
             let _ = std::fs::create_dir_all(p);
         }
-        if let Err(e) = std::fs::rename(to, from) {
+        if let Err(e) = crate::util::move_path(to, from) {
             errors.push(format!("{} : {e}", from.display()));
             continue;
         }
@@ -173,8 +190,9 @@ fn prune_empty(moved: &Path) {
 /// y est souvent déplacé au lieu d'être effacé, et la place n'est donc pas libérée.
 const NAS_BINS: [&str; 3] = ["#recycle", "@Recycle", "#Recycle"];
 
-/// Efface aussi la copie que le NAS a gardée de `deleted` dans sa propre corbeille
-/// (même chemin, sous `<partage>\#recycle\`). Ne touche à rien d'autre.
+/// Efface aussi la copie que le NAS a gardée du fichier `deleted` dans sa propre corbeille
+/// (même chemin, sous `<partage>\#recycle\`). Seulement ce fichier exact : jamais un dossier
+/// (la corbeille du NAS peut y garder des fichiers d'autres utilisateurs).
 pub fn purge_nas_copy(deleted: &Path) {
     for a in deleted.ancestors().skip(1) {
         for bin in NAS_BINS {
@@ -184,8 +202,7 @@ pub fn purge_nas_copy(deleted: &Path) {
             }
             let Ok(rel) = deleted.strip_prefix(a) else { return };
             let copy = b.join(rel);
-            let gone = if copy.is_dir() { std::fs::remove_dir_all(&copy).is_ok() } else { std::fs::remove_file(&copy).is_ok() };
-            if gone {
+            if copy.is_file() && std::fs::remove_file(&copy).is_ok() {
                 // dossiers devenus vides dans la corbeille du NAS (jamais la corbeille elle-même)
                 let mut d = copy.parent();
                 while let Some(x) = d {
@@ -198,6 +215,35 @@ pub fn purge_nas_copy(deleted: &Path) {
             return;
         }
     }
+}
+
+/// Tous les fichiers sous `dir` (à noter AVANT de l'effacer, pour purger leurs copies du NAS une à une).
+pub fn files_below(dir: &Path) -> Vec<PathBuf> {
+    let mut out = vec![];
+    let mut stack = vec![dir.to_path_buf()];
+    while let Some(d) = stack.pop() {
+        let Ok(rd) = std::fs::read_dir(&d) else { continue };
+        for e in rd.flatten() {
+            match e.file_type() {
+                Ok(t) if t.is_dir() => stack.push(e.path()),
+                Ok(t) if t.is_file() => out.push(e.path()),
+                _ => {}
+            }
+        }
+    }
+    out
+}
+
+/// Efface `dir` en entier, puis les copies que le NAS a gardées de ses fichiers (et seulement d'eux).
+pub fn remove_dir_and_purge(dir: &Path) -> std::io::Result<()> {
+    // pas de corbeille du NAS au-dessus : rien à purger (évite de relire chaque dossier)
+    let has_bin = dir.ancestors().skip(1).any(|a| NAS_BINS.iter().any(|b| a.join(b).is_dir()));
+    let files = if has_bin { files_below(dir) } else { vec![] };
+    std::fs::remove_dir_all(dir)?;
+    for f in files {
+        purge_nas_copy(&f);
+    }
+    Ok(())
 }
 
 fn dir_size(p: &Path) -> u64 {
@@ -239,8 +285,7 @@ pub fn empty(root: &Path, older_than_days: Option<u64>) -> u64 {
         };
         if old_enough {
             let n = dir_size(&e.path());
-            if std::fs::remove_dir_all(e.path()).is_ok() {
-                purge_nas_copy(&e.path());
+            if remove_dir_and_purge(&e.path()).is_ok() {
                 freed += n;
             }
         }
@@ -295,6 +340,62 @@ mod tests {
         purge_nas_copy(&shared.join("Vieux (1990).mkv"));
         assert!(!bin.join("Vieux (1990).mkv").exists());
         assert!(bin.join("Autre.mkv").exists(), "le reste de la corbeille du NAS ne bouge pas");
+        // dossier : jamais effacé en entier dans la corbeille du NAS, seulement les fichiers effacés par l'appli
+        let show = root.join("Séries").join("Dark");
+        std::fs::create_dir_all(&show).unwrap();
+        std::fs::write(show.join("S01E01.mkv"), b"x").unwrap();
+        let nas_show = root.join("#recycle").join("Séries").join("Dark");
+        std::fs::create_dir_all(&nas_show).unwrap();
+        std::fs::write(nas_show.join("S01E01.mkv"), b"x").unwrap();
+        std::fs::write(nas_show.join("fichier d'un autre.mkv"), b"x").unwrap();
+        purge_nas_copy(&show);
+        assert!(nas_show.join("S01E01.mkv").exists(), "un dossier n'est jamais purgé");
+        remove_dir_and_purge(&show).unwrap();
+        assert!(!show.exists() && !nas_show.join("S01E01.mkv").exists());
+        assert!(nas_show.join("fichier d'un autre.mkv").exists());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn movie_alone_leaves_unrelated_files_and_undo_works() {
+        let root = std::env::temp_dir().join(format!("mm-trash-alone-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        // film seul, avec un fichier qui n'est pas à lui
+        let d = root.join("Heat (1995)");
+        std::fs::create_dir_all(&d).unwrap();
+        for f in ["Heat (1995).mkv", "Heat (1995).nfo", "Heat (1995).fr.srt", "Heat (1995)-trailer.mp4", "Poster.jpg", "notes perso.txt"] {
+            std::fs::write(d.join(f), b"x").unwrap();
+        }
+        let film = MediaItem { kind: Kind::Movie, path: d.join("Heat (1995).mkv").to_string_lossy().into(), ..Default::default() };
+        let moves = move_item(&film, &root, "t1").unwrap();
+        assert_eq!(moves.len(), 5, "{moves:?}");
+        assert!(d.join("notes perso.txt").exists(), "le fichier qui n'est pas au film reste");
+        assert!(!d.join("Heat (1995).mkv").exists() && !d.join("Poster.jpg").exists());
+        assert!(restore(&moves).is_empty());
+        assert!(d.join("Heat (1995).mkv").exists() && d.join("Poster.jpg").exists() && d.join("Heat (1995)-trailer.mp4").exists());
+        // seulement ses fichiers : le dossier vide est retiré, et revient à l'annulation
+        std::fs::remove_file(d.join("notes perso.txt")).unwrap();
+        let moves = move_item(&film, &root, "t2").unwrap();
+        assert!(!d.exists(), "dossier vide retiré");
+        assert!(restore(&moves).is_empty());
+        assert!(d.join("Heat (1995).nfo").exists());
+
+        // dossier qui regroupe plusieurs séries : seuls les épisodes partent
+        let anime = root.join("Animés");
+        std::fs::create_dir_all(anime.join("One Piece").join("Season 01")).unwrap();
+        std::fs::create_dir_all(anime.join("Naruto")).unwrap();
+        let (ep1, ep2) = (anime.join("One Piece").join("Season 01").join("One Piece - S01E01.mkv"), anime.join("Naruto").join("Naruto - S01E01.mkv"));
+        std::fs::write(&ep1, b"x").unwrap();
+        std::fs::write(&ep2, b"x").unwrap();
+        std::fs::write(anime.join("Naruto").join("a garder.txt"), b"x").unwrap();
+        assert!(crate::scanner::is_show_container(&anime));
+        assert!(!crate::scanner::is_show_container(&anime.join("One Piece")));
+        let ep = |p: &Path| crate::models::Episode { path: p.to_string_lossy().into(), season: 1, episode: 1, ..Default::default() };
+        let serie = MediaItem { kind: Kind::Tv, path: anime.to_string_lossy().into(), episodes: vec![ep(&ep1), ep(&ep2)], ..Default::default() };
+        let moves = move_item(&serie, &root, "t3").unwrap();
+        assert_eq!(moves.len(), 2);
+        assert!(anime.join("Naruto").join("a garder.txt").exists());
+        assert!(restore(&moves).is_empty());
         let _ = std::fs::remove_dir_all(&root);
     }
 

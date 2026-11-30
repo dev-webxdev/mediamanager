@@ -67,7 +67,7 @@ export function MissingPage({ data, all, hidden, busy, onAnalyze, onOpenItem, no
   // films cachés par l'utilisateur, retrouvés dans la liste complète (une seule fois chacun)
   const hiddenSet = new Set(hidden);
   const hiddenParts = [...new Map((all ?? []).flatMap((s) => s.missing.filter((p) => hiddenSet.has(p.tmdbId)).map((p) => [p.tmdbId, { p, saga: s.name }] as const))).values()];
-  const open = (p: SagaPart) => (p.itemId ? onOpenItem(p.itemId) : openUrl(`https://www.themoviedb.org/movie/${p.tmdbId}`));
+  const open = (p: SagaPart) => (p.itemId ? onOpenItem(p.itemId) : openUrl(`https://www.themoviedb.org/movie/${p.tmdbId}`).catch((e) => notify(String(e), false)));
 
   const copy = async () => {
     const lines = base.filter((s) => s.missing.length).map((s) => `${s.name}\n${s.missing.map((p) => `  - ${p.title}${p.year ? ` (${p.year})` : ""}`).join("\n")}`);
@@ -119,7 +119,7 @@ export function MissingPage({ data, all, hidden, busy, onAnalyze, onOpenItem, no
                   {s.upcoming.length > 0 && <span className="badge warn">{t("{n} à venir", { n: s.upcoming.length })}</span>}
                   <span className="spacer" />
                   <span style={{ color: "var(--faint)", fontSize: 12.5 }}>{t("{owned}/{total} films", { owned: s.owned.length, total })}</span>
-                  <button className="btn ghost sm icon" title={t("Voir la saga sur TheMovieDB")} onClick={() => openUrl(`https://www.themoviedb.org/collection/${s.id}`)}><IconExternal width={15} /></button>
+                  <button className="btn ghost sm icon" title={t("Voir la saga sur TheMovieDB")} onClick={() => openUrl(`https://www.themoviedb.org/collection/${s.id}`).catch((e) => notify(String(e), false))}><IconExternal width={15} /></button>
                 </div>
                 <div className="bar" style={{ marginTop: 2 }}><i style={{ width: `${pct}%` }} /></div>
                 <div className="parts">

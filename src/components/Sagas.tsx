@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Saga, api, img } from "../api";
 import { IconAlert, IconCheck, IconFolder, IconScan } from "../icons";
 import { t } from "../i18n";
@@ -11,6 +11,11 @@ const STATUS: Record<Saga["status"], { label: string; cls: string; text: string 
 
 function SagaCard({ saga, onMove }: { saga: Saga; onMove: (s: Saga, target: string) => void }) {
   const [target, setTarget] = useState(saga.suggested);
+  // nouvelle analyse : la suggestion ou les dossiers proposés ont pu changer
+  const paths = saga.targets.map((x) => x.path).join("|");
+  useEffect(() => { setTarget(saga.suggested); }, [saga.suggested, paths]);
+  // dossier choisi encore proposé ? sinon la suggestion
+  const chosen = saga.targets.some((x) => x.path === target) ? target : saga.suggested;
   const st = STATUS[saga.status];
   const poster = img(saga.posterPath ?? saga.members[0]?.posterPath, "w185");
   return (
@@ -33,10 +38,10 @@ function SagaCard({ saga, onMove }: { saga: Saga; onMove: (s: Saga, target: stri
         </div>
         {saga.status !== "ok" && (
           <div className="saga-actions">
-            <select className="input" value={target} onChange={(e) => setTarget(e.target.value)}>
+            <select className="input" value={chosen} onChange={(e) => setTarget(e.target.value)}>
               {saga.targets.map((t) => <option key={t.path} value={t.path}>{t.label}</option>)}
             </select>
-            <button className="btn primary" onClick={() => onMove(saga, target)}>{t("Ranger ici")}</button>
+            <button className="btn primary" disabled={!saga.targets.some((x) => x.path === chosen)} onClick={() => onMove(saga, chosen)}>{t("Ranger ici")}</button>
           </div>
         )}
       </div>

@@ -9,5 +9,13 @@ fn main() {
     std::fs::copy(&src, &out).expect("copie de l'installateur impossible");
     let version = std::env::var("MM_VERSION").unwrap_or_else(|_| "0.0.0".into());
     println!("cargo:rustc-env=MM_VERSION={version}");
+    // version du fichier (Propriétés → Détails) = MM_VERSION : fusionnée dans tauri.conf.json via TAURI_CONFIG,
+    // lu par tauri_build (ressources Windows) et par generate_context! (d'où le rustc-env)
+    let semver = version.split('.').count() == 3 && version.split('.').all(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_digit()));
+    if semver && std::env::var_os("TAURI_CONFIG").is_none() {
+        let conf = format!(r#"{{"version":"{version}"}}"#);
+        std::env::set_var("TAURI_CONFIG", &conf);
+        println!("cargo:rustc-env=TAURI_CONFIG={conf}");
+    }
     tauri_build::build()
 }

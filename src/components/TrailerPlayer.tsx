@@ -4,7 +4,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { api } from "../api";
 import { IconX } from "../icons";
 import { t } from "../i18n";
-import { isTopLayer, useFocusTrap } from "../focusTrap";
+import { useEscape, useFocusTrap } from "../focusTrap";
 
 /** Clé YouTube d'une adresse « …watch?v=XXXX ». */
 const youtubeKey = (url: string | null) => (url ? new URL(url).searchParams.get("v") : null);
@@ -31,16 +31,12 @@ export function TrailerPlayer({ id, title, local, youtube, onClose, notify }: {
       .catch(() => { if (live) setUseYoutube(true); });
     return () => { live = false; };
   }, [id, local]);
-  useEffect(() => {
-    const k = (e: KeyboardEvent) => { if (e.key === "Escape" && isTopLayer(box.current)) { e.preventDefault(); onClose(); } };
-    window.addEventListener("keydown", k);
-    return () => window.removeEventListener("keydown", k);
-  }, [onClose]);
+  useEscape(box, onClose);
   const key = youtubeKey(youtube);
   // fichier illisible ici (format inhabituel) : la version YouTube, sinon le lecteur de Windows
   const onVideoError = () => {
     if (key) setUseYoutube(true);
-    else if (local) { api.playFile(local).catch((e) => notify(String(e), false)); onClose(); }
+    else if (local) { api.playFile(id).catch((e) => notify(String(e), false)); onClose(); }
   };
 
   return (

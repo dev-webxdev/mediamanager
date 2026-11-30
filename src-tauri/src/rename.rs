@@ -51,8 +51,50 @@ pub fn nfo_title(video: &Path) -> Option<String> {
     let txt = std::fs::read_to_string(video.with_extension("nfo")).ok()?;
     let a = txt.find("<title>")? + "<title>".len();
     let b = a + txt[a..].find("</title>")?;
-    let t = txt[a..b].trim().replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&apos;", "'");
+    let t = decode_entities(txt[a..b].trim());
     (!t.is_empty()).then_some(t)
+}
+
+/// Entités XML : nommées (« &amp; ») et numériques (« &#233; », « &#x27; »), en un seul passage
+/// (« &amp;lt; » donne « &lt; », pas « < »). Une entité inconnue reste telle quelle.
+fn decode_entities(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut rest = s;
+    while let Some(i) = rest.find('&') {
+        out.push_str(&rest[..i]);
+        rest = &rest[i..];
+        let decoded = rest.find(';').filter(|&j| j <= 12).and_then(|j| {
+            let name = &rest[1..j];
+            let c = match name {
+                "amp" => Some('&'),
+                "lt" => Some('<'),
+                "gt" => Some('>'),
+                "quot" => Some('"'),
+                "apos" => Some('\''),
+                _ => {
+                    let n = name.strip_prefix('#')?;
+                    let code = match n.strip_prefix(['x', 'X']) {
+                        Some(h) => u32::from_str_radix(h, 16).ok()?,
+                        None => n.parse().ok()?,
+                    };
+                    char::from_u32(code)
+                }
+            }?;
+            Some((c, j))
+        });
+        match decoded {
+            Some((c, j)) => {
+                out.push(c);
+                rest = &rest[j + 1..];
+            }
+            None => {
+                out.push('&');
+                rest = &rest[1..];
+            }
+        }
+    }
+    out.push_str(rest);
+    out
 }
 
 pub fn render(tpl: &str, vars: &[(&str, String)]) -> String {
@@ -147,12 +189,7 @@ pub fn check_conflicts(plan: &mut Plan) {
     }
 }
 
-/// `p` est-il strictement sous le dossier `dir` ? (sans casse, séparateurs \ ou /)
-fn is_inside(p: &Path, dir: &Path) -> bool {
-    let n = |x: &Path| x.to_string_lossy().replace('/', "\\").trim_end_matches('\\').to_lowercase();
-    let (p, d) = (n(p), n(dir));
-    !d.is_empty() && p.len() > d.len() && p.starts_with(&d) && p[d.len()..].starts_with('\\')
-}
+use crate::paths::is_inside;
 
 pub fn plan_movie(item: &MediaItem, root: &Path, st: &Settings) -> Option<Plan> {
     item.tmdb_id?;
@@ -354,7 +391,8 @@ fn do_move(from: &Path, to: &Path) -> std::io::Result<()> {
     if let Some(p) = to.parent() {
         std::fs::create_dir_all(p)?;
     }
-    std::fs::rename(from, to)
+    // vers un autre disque ou partage : copie vérifiée puis effacement de la source
+    crate::util::move_path(from, to)
 }
 
 /// Supprime un dossier s'il est vide (Thumbs.db / desktop.ini seuls ne comptent pas comme contenu).
@@ -534,6 +572,8 @@ mod tests {
         std::fs::write(dir.join("Ep.nfo"), "<episodedetails>\n  <title>Chapitre 6 &amp; fin</title>\n</episodedetails>").unwrap();
         assert_eq!(nfo_title(&dir.join("Ep.avi")).as_deref(), Some("Chapitre 6 & fin"));
         assert_eq!(nfo_title(&dir.join("Autre.avi")), None);
+        std::fs::write(dir.join("Ep2.nfo"), "<title>L&#x27;&#201;t&#233; &amp;lt; &#xZZ; A&B</title>").unwrap();
+        assert_eq!(nfo_title(&dir.join("Ep2.avi")).as_deref(), Some("L'Été &lt; &#xZZ; A&B"));
     }
 
     #[test]

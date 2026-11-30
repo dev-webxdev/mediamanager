@@ -209,12 +209,8 @@ pub fn probe(path: &Path, size: u64) -> Option<MediaInfo> {
     let mut c = std::process::Command::new(crate::extra::tool("ffprobe"));
     // on ne lit que le début du fichier (en-têtes) : beaucoup moins de données à tirer du NAS
     c.args(["-v", "error", "-probesize", "8M", "-analyzeduration", "3M", "-print_format", "json", "-show_streams", "-show_format", "--"]).arg(path);
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        c.creation_flags(0x0800_0000);
-    }
-    let out = c.output().ok()?;
+    // fichier illisible ou NAS qui ne répond plus : ffprobe est arrêté au bout de 60 s
+    let out = crate::util::output_within_blocking(crate::util::NoWindow::no_window(&mut c), 60)?;
     if !out.status.success() {
         return None;
     }

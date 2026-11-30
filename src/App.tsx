@@ -100,6 +100,8 @@ export default function App() {
   const [episodes, setEpisodes] = useState<ShowCompletion[] | null>(null);
   const lastClick = useRef<string | null>(null);
   const busyRef = useRef(false);
+  // derniers réglages connus : plusieurs clics rapides s'additionnent au lieu de s'écraser
+  const settingsRef = useRef<Settings | null>(null);
   const viewRef = useRef<View>("movie");
   const filterRef = useRef<Filter>("all");
   const startupRan = useRef(false);
@@ -370,7 +372,8 @@ export default function App() {
   viewRef.current = view;
   filterRef.current = filter;
   useEffect(() => {
-    if (!updateReady || restarting.current) return;
+    // une tâche en cours : l'effet repart dès qu'elle se termine (sinon le redémarrage n'arrivait jamais)
+    if (!updateReady || restarting.current || busy) return;
     const go = (onlyIfAway = false) => {
       if (restarting.current || busyRef.current) return;
       if (onlyIfAway && !document.hidden && document.hasFocus()) return; // revenu entre-temps : on attend // jamais pendant un scan, une génération, un renommage…
@@ -392,7 +395,9 @@ export default function App() {
     document.addEventListener("visibilitychange", onHide);
     if (!document.hasFocus()) onHide();
     return () => { clearTimeout(away); window.removeEventListener("blur", onHide); document.removeEventListener("visibilitychange", onHide); };
-  }, [updateReady, readyAt]);
+  }, [updateReady, readyAt, busy]);
+
+  useEffect(() => { if (data?.settings) settingsRef.current = data.settings; }, [data?.settings]);
 
   const items = useMemo(() => data?.items ?? [], [data?.items]);
   const kind: Kind = view === "tv" ? "tv" : "movie";
@@ -630,8 +635,9 @@ export default function App() {
   });
   const setLibraries = useCallback((l: LibraryFolder[]) => setData((d) => (d ? { ...d, libraries: l } : d)), []);
   const saveSettings = async (s: Settings) => {
+    settingsRef.current = s;
     await api.saveSettings(s);
-    setData((d) => (d ? { ...d, settings: s } : d));
+    setData((d) => (d ? { ...d, settings: settingsRef.current ?? s } : d));
   };
 
   if (!data) return <div className="app">{loadError && <div className="activity"><div className="flash err"><IconAlert width={16} />{loadError}</div></div>}</div>;
@@ -652,8 +658,8 @@ export default function App() {
     <button className="btn grey lg" onClick={() => open(i.id)}><IconInfo />{t("Plus d'infos")}</button>
   </>);
   const homeGenres = home.genres;
-  const posterRow = (list: MediaItem[], ribbon?: (i: MediaItem) => string | undefined) =>
-    list.slice(0, 40).map((i) => <PosterCard key={i.id} item={i} onOpen={open} attention={attention(i)} ribbon={ribbon?.(i)} />);
+  const posterRow = (list: MediaItem[]) =>
+    list.slice(0, 40).map((i) => <PosterCard key={i.id} item={i} onOpen={open} attention={attention(i)} />);
   const goTask = (f: Filter, k: Kind) => { setView(k === "tv" ? "tv" : "movie"); setFilter(f); setSelected(new Set()); };
   const navSolid = scrolled || !(view === "home" || (isGrid && filter === "all" && !query.trim()));
 
@@ -726,14 +732,15 @@ export default function App() {
             onRatingsAll={() => generate(items.filter((i) => i.tmdbId).map((i) => i.id), { nfo: true, images: false, thumbs: false, subtitles: false }, true)} />}
           {view === "episodes" && (
             <EpisodesPage data={shownEpisodes} busy={busy} onAnalyze={findEpisodes} onOpenItem={open} notify={notify}
-              onIgnore={(keys) => saveSettings({ ...s, ignoredEpisodes: [...new Set([...(s.ignoredEpisodes ?? []), ...keys])] }).then(() => notify(t("{n} épisode(s) ignoré(s)", { n: keys.length }))).catch((e) => notify(String(e), false))} />
+              onIgnore={(keys) => { const cur = settingsRef.current ?? s; return saveSettings({ ...cur, ignoredEpisodes: [...new Set([...(cur.ignoredEpisodes ?? []), ...keys])] }).then(() => notify(t("{n} épisode(s) ignoré(s)", { n: keys.length }))).catch((e) => notify(String(e), false)); }} />
           )}
           {view === "missing" && (
             <MissingPage data={shownMissing} all={missing} hidden={hiddenFilms} busy={busy} onAnalyze={findMissing} onOpenItem={open} notify={notify}
               onHide={(ids, hide) => {
-                const cur = s.ignoredFilms ?? [];
+                const base = settingsRef.current ?? s;
+                const cur = base.ignoredFilms ?? [];
                 const next = hide ? [...new Set([...cur, ...ids])] : cur.filter((x) => !ids.includes(x));
-                saveSettings({ ...s, ignoredFilms: next })
+                saveSettings({ ...base, ignoredFilms: next })
                   .then(() => notify(hide ? t("Film caché : il ne compte plus comme manquant") : t("Film remis dans les manquants")))
                   .catch((e) => notify(String(e), false));
               }} />
@@ -755,7 +762,7 @@ export default function App() {
           )}
           {isGrid && !needsSetup && ofKind.length > 0 && (
             <Library hero={filter === "all" && !query.trim() ? <Hero item={featuredKind} short actions={heroActions(featuredKind)} /> : null}
-              renderRow={(title, list) => <Row key={title} title={title} count={t("{n} films", { n: list.length })}>{posterRow(list)}</Row>}
+              renderRow={(title, list, group) => <Row key={group} title={title} count={t("{n} films", { n: list.length })}>{posterRow(list)}</Row>}
               kind={kind} filter={filter} setFilter={setFilter} layout={layout} setLayout={(l) => { setLayout(l); setSort(l === "recent" ? "added" : "title"); }}
               query={query} setQuery={setQuery} counts={counts} busy={busy} visible={visible} targets={targets} selected={selected}
               clearSelection={() => setSelected(new Set())} canUndo={canUndo} groupOf={groupOf} attention={attention}

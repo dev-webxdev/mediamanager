@@ -3,6 +3,8 @@
 # sur main est réutilisée d'une version à l'autre. Celle d'une étiquette ne servait qu'à elle-même.
 # Les tests et la compilation tournent EN MÊME TEMPS sur deux machines ; la publication attend
 # que les deux soient bons (une version n'est jamais publiée si un test échoue).
+# Sécurité : lecture seule partout, écriture seulement pour la publication ; la clé de signature
+# n'est donnée qu'à l'étape qui signe (jamais à la compilation ni aux dépendances npm).
 name: Publier une version
 
 on:
@@ -10,7 +12,7 @@ on:
     branches: [main]
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: release
@@ -22,14 +24,15 @@ jobs:
     outputs:
       tag: ${{ steps.v.outputs.tag }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
+          persist-credentials: false
       - name: Version à publier ?
         id: v
         shell: pwsh
         run: |
-          $tag = git tag --points-at HEAD | Where-Object { $_ -like "v*" } | Select-Object -First 1
+          $tag = git tag --points-at HEAD | Where-Object { $_ -match '^v\d+\.\d+\.\d+$' } | Select-Object -First 1
           "tag=$tag" >> $env:GITHUB_OUTPUT
           if ($tag) { "Version : $tag" } else { "Pas d'étiquette de version sur ce commit : rien à publier" }
           if ($tag) {
@@ -42,9 +45,11 @@ jobs:
     if: needs.prep.outputs.tag != ''
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: src-tauri -> target
       - name: Tests (la version n'est pas publiée si un test échoue)
@@ -54,45 +59,72 @@ jobs:
     needs: prep
     if: needs.prep.outputs.tag != ''
     runs-on: windows-latest
+    env:
+      TAG: ${{ needs.prep.outputs.tag }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: |
             src-tauri -> target
             installer/src-tauri -> ../../src-tauri/target
+      - name: Noms des fichiers
+        shell: pwsh
+        run: |
+          $v = $env:TAG.TrimStart("v")
+          # un seul endroit pour le nom de l'installateur classique (NSIS)
+          "VERSION=$v" >> $env:GITHUB_ENV
+          "NSIS_SETUP=src-tauri/target/release/bundle/nsis/MediaManager_${v}_x64-setup.exe" >> $env:GITHUB_ENV
       - name: Dépendances
         run: npm ci
-      - name: Compiler l'appli (signée)
+      - name: Compiler l'interface
+        run: npm run build
+      - name: Compiler l'appli (sans la clé de signature)
+        shell: pwsh
         env:
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
           # clés de l'appli (TMDB, Fanart.tv) : les utilisateurs n'ont pas à créer de compte
           MM_TMDB_TOKEN: ${{ secrets.MM_TMDB_TOKEN }}
           MM_FANART_KEY: ${{ secrets.MM_FANART_KEY }}
         run: |
-          npx tauri build
-          npx tauri signer sign src-tauri/target/release/mediamanager.exe
+          # interface déjà compilée ; fichiers de mise à jour signés à l'étape suivante
+          $conf = Join-Path $env:RUNNER_TEMP "tauri-ci.json"
+          '{"build":{"beforeBuildCommand":null},"bundle":{"createUpdaterArtifacts":false}}' | Set-Content $conf -Encoding utf8NoBOM
+          npx tauri build --ci --config $conf
+          if ($LASTEXITCODE -ne 0) { throw "Compilation échouée" }
+          New-Item -ItemType Directory -Force out | Out-Null
+          Copy-Item $env:NSIS_SETUP out/
+          Copy-Item src-tauri/target/release/mediamanager.exe out/
+          # copie au nom de la version : les nouvelles versions ne prennent jamais l'exe d'une autre
+          Copy-Item src-tauri/target/release/mediamanager.exe "out/mediamanager_$env:VERSION.exe"
+      - name: Signer (seule étape avec la clé)
+        shell: pwsh
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
+        run: |
+          $files = @("mediamanager.exe", "mediamanager_$env:VERSION.exe", (Split-Path $env:NSIS_SETUP -Leaf))
+          foreach ($f in $files) {
+            npx tauri signer sign --app-version $env:VERSION "out/$f"
+            if ($LASTEXITCODE -ne 0) { throw "Signature de $f échouée" }
+            if (-not (Test-Path "out/$f.sig")) { throw "Signature de $f absente" }
+          }
       - name: Compiler l'installateur moderne
         shell: pwsh
         run: |
-          $v = "${{ needs.prep.outputs.tag }}".TrimStart("v")
-          $env:MM_SETUP = (Resolve-Path "src-tauri/target/release/bundle/nsis/MediaManager_${v}_x64-setup.exe").Path
-          $env:MM_VERSION = $v
+          $env:MM_SETUP = (Resolve-Path $env:NSIS_SETUP).Path
+          $env:MM_VERSION = $env:VERSION
           $env:CARGO_TARGET_DIR = (Resolve-Path "src-tauri/target").Path
           cargo build --release --manifest-path installer/src-tauri/Cargo.toml
-          New-Item -ItemType Directory -Force out | Out-Null
-          Copy-Item src-tauri/target/release/mediamanager-installer.exe "out/MediaManager-Installer_$v.exe"
-          Copy-Item "src-tauri/target/release/bundle/nsis/MediaManager_${v}_x64-setup.exe" out/
-          Copy-Item "src-tauri/target/release/bundle/nsis/MediaManager_${v}_x64-setup.exe.sig" out/
-          Copy-Item src-tauri/target/release/mediamanager.exe out/
-          Copy-Item src-tauri/target/release/mediamanager.exe.sig out/
-      - uses: actions/upload-artifact@v4
+          if ($LASTEXITCODE -ne 0) { throw "Compilation de l'installateur échouée" }
+          Copy-Item src-tauri/target/release/mediamanager-installer.exe "out/MediaManager-Installer_$env:VERSION.exe"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: release
           path: out/
@@ -101,11 +133,17 @@ jobs:
   publish:
     needs: [prep, test, build]
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ needs.prep.outputs.tag }}
+      REPO: ${{ github.repository }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
-      - uses: actions/download-artifact@v4
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: release
           path: out
@@ -114,37 +152,53 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $tag = "${{ needs.prep.outputs.tag }}"
+          $tag = $env:TAG
+          $repo = $env:REPO
           $v = $tag.TrimStart("v")
-          $repo = "${{ github.repository }}"
           $asset = "MediaManager_${v}_x64-setup.exe"
+          $exe = "mediamanager_$v.exe"
           $notes = ((git for-each-ref "refs/tags/$tag" --format="%(contents)") -join "`n").Trim()
+          if ($LASTEXITCODE -ne 0) { throw "Lecture des notes de version échouée" }
           if (-not $notes) { $notes = "Améliorations et corrections" }
           Set-Location out
-          # 1. page des versions : l'installateur SEUL (un seul fichier à prendre, personne ne se perd)
-          $inst = "MediaManager-Installer_$v.exe"
-          $head = "### ⬇️ Télécharger : [$inst](https://github.com/$repo/releases/download/$tag/$inst)"
-          [IO.File]::WriteAllText("$PWD/notes.md", "$head`n`n$notes", (New-Object Text.UTF8Encoding $false))
-          gh release create $tag $inst --repo $repo --title "MediaManager $v" --notes-file notes.md --latest
-          if ($LASTEXITCODE -ne 0) { throw "Création de la version échouée" }
-          # 2. branche « mises-a-jour » : ce que les applis installées lisent pour se mettre à jour
-          #    (latest.json + exe signé pour le remplacement direct + installateur classique de secours)
+          # 1. branche « mises-a-jour » D'ABORD : ce que les applis installées lisent pour se mettre à jour
+          #    (latest.json + exe signé pour le remplacement direct + installateur classique de secours).
+          #    Noms fixes gardés pour les versions 1.0.0 à 1.0.3 ; « mm_exe » (exe au nom de la version)
+          #    pour les suivantes. Champ inconnu du module Tauri : ignoré par lui.
           $raw = "https://raw.githubusercontent.com/$repo/mises-a-jour"
           $latest = [ordered]@{
             version   = $v
             notes     = $notes
             pub_date  = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
             platforms = @{ "windows-x86_64" = @{ signature = (Get-Content "$asset.sig" -Raw).Trim(); url = "$raw/$asset" } }
+            mm_exe    = [ordered]@{ url = "$raw/$exe"; signature = (Get-Content "$exe.sig" -Raw).Trim() }
           }
           New-Item -ItemType Directory maj | Out-Null
-          Copy-Item $asset, mediamanager.exe, mediamanager.exe.sig maj/
+          Copy-Item $asset, mediamanager.exe, mediamanager.exe.sig, $exe, "$exe.sig" maj/
           $latest | ConvertTo-Json -Depth 5 | Set-Content maj/latest.json -Encoding utf8NoBOM
-          Set-Location maj
+          Push-Location maj
           git init -q -b mises-a-jour
+          if ($LASTEXITCODE -ne 0) { throw "git init échoué" }
           git config user.name "dev-webxdev"
           git config user.email "72527796+dev-webxdev@users.noreply.github.com"
           git add -A
+          if ($LASTEXITCODE -ne 0) { throw "git add échoué" }
           git commit -q -m "Mise à jour automatique $v"
+          if ($LASTEXITCODE -ne 0) { throw "git commit échoué" }
           # une seule version gardée (poussée en force) : la branche ne grossit jamais
           git push -q --force "https://x-access-token:$env:GH_TOKEN@github.com/$repo.git" mises-a-jour
           if ($LASTEXITCODE -ne 0) { throw "Envoi des fichiers de mise à jour échoué" }
+          Pop-Location
+          # 2. page des versions : l'installateur SEUL (un seul fichier à prendre, personne ne se perd).
+          #    Relance possible : une version déjà créée reçoit simplement le fichier (remplacé).
+          $inst = "MediaManager-Installer_$v.exe"
+          $head = "### ⬇️ Télécharger : [$inst](https://github.com/$repo/releases/download/$tag/$inst)"
+          [IO.File]::WriteAllText("$PWD/notes.md", "$head`n`n$notes", (New-Object Text.UTF8Encoding $false))
+          gh release view $tag --repo $repo *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag $inst --repo $repo --clobber
+            if ($LASTEXITCODE -ne 0) { throw "Envoi de l'installateur échoué" }
+          } else {
+            gh release create $tag $inst --repo $repo --title "MediaManager $v" --notes-file notes.md --latest
+            if ($LASTEXITCODE -ne 0) { throw "Création de la version échouée" }
+          }

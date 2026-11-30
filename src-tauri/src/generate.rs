@@ -4,6 +4,7 @@ use crate::scanner::{dir_files, is_alone, refresh_status, stem_of};
 use crate::subtitles::{OpenSubs, Target};
 use crate::tmdb::{pick_image, s, year_of, Tmdb};
 use crate::nfo;
+use crate::util::{cmd, LockExt};
 use anyhow::{anyhow, Result};
 use futures::StreamExt;
 use serde_json::Value;
@@ -43,7 +44,7 @@ impl Ctx {
     }
     /// Note qu'une ressource n'existe nulle part pour ce chemin (ne sera pas comptée comme manquante).
     fn mark(&self, path: &str, key: &str) {
-        let mut m = self.unavail.lock().unwrap();
+        let mut m = self.unavail.locked();
         let v = m.entry(path.to_string()).or_default();
         if !v.iter().any(|k| k == key) {
             v.push(key.to_string());
@@ -51,7 +52,7 @@ impl Ctx {
     }
 
     fn unavailable_for(&self, path: &str) -> Vec<String> {
-        self.unavail.lock().unwrap().get(path).cloned().unwrap_or_default()
+        self.unavail.locked().get(path).cloned().unwrap_or_default()
     }
 
     /// Erreur de sous-titres : le quota n'est signalé qu'une fois pour toute la génération.
@@ -101,14 +102,20 @@ impl Ctx {
         }
         let duration = ffprobe_duration(video).await.unwrap_or(600.0);
         let at = (duration * 0.25).max(1.0);
-        let out = cmd(&crate::extra::tool("ffmpeg"))
-            .args(["-y", "-loglevel", "error", "-ss", &format!("{at:.0}"), "-i"])
+        let mut c = cmd(&crate::extra::tool("ffmpeg"));
+        c.args(["-y", "-loglevel", "error", "-ss", &format!("{at:.0}"), "-i"])
             .arg(video)
             .args(["-frames:v", "1", "-vf", "scale=1280:-2", "-q:v", "3"])
-            .arg(dest)
-            .output()
-            .await
-            .map_err(|_| anyhow!("{}", tr!("ffmpeg introuvable (installe ffmpeg pour les captures)", "ffmpeg not found (install ffmpeg to capture frames)")))?;
+            .arg(dest);
+        // trop long : ffmpeg est arrêté (kill_on_drop), une image à moitié écrite est retirée
+        let out = match tokio::time::timeout(std::time::Duration::from_secs(CAPTURE_SECS), c.output()).await {
+            Ok(r) => r.map_err(|_| anyhow!("{}", tr!("ffmpeg introuvable (installe ffmpeg pour les captures)", "ffmpeg not found (install ffmpeg to capture frames)")))?,
+            Err(_) => {
+                let _ = tokio::fs::remove_file(dest).await;
+                self.log("warn", tr!("Capture d'image trop longue pour {}, abandonnée", "Frame capture took too long for {}, gave up", file_name(video)));
+                return Ok(false);
+            }
+        };
         Ok(out.status.success() && dest.exists())
     }
 
@@ -135,7 +142,7 @@ impl Ctx {
                     got += 1;
                 }
                 None => {
-                    self.subs_not_found.lock().unwrap().insert(video.to_string_lossy().to_string());
+                    self.subs_not_found.locked().insert(video.to_string_lossy().to_string());
                     self.log("warn", tr!("Aucun sous-titre « {lang} » trouvé pour {} (nouvel essai dans 14 jours)", "No \"{lang}\" subtitles found for {} (will retry in 14 days)", file_name(video)));
                 }
             }
@@ -146,40 +153,23 @@ impl Ctx {
 
 /// Écrit dans un fichier temporaire puis renomme : une coupure réseau en cours d'écriture ne laisse
 /// pas un NFO / une image tronqué(e), que la génération suivante croirait complet(e) et garderait.
-async fn write_file(p: &Path, bytes: &[u8]) -> Result<()> {
-    let tmp = PathBuf::from(format!("{}.mm-part", p.to_string_lossy()));
-    if let Err(e) = tokio::fs::write(&tmp, bytes).await {
-        let _ = tokio::fs::remove_file(&tmp).await;
-        return Err(e.into());
-    }
-    // remplace le fichier existant (option « Écraser ») ; sous Windows rename remplace aussi
-    if let Err(e) = tokio::fs::rename(&tmp, p).await {
-        let _ = tokio::fs::remove_file(&tmp).await;
-        return Err(e.into());
-    }
-    Ok(())
+/// Remplace le fichier existant (option « Écraser »).
+pub async fn write_file(p: &Path, bytes: &[u8]) -> Result<()> {
+    Ok(crate::util::write_atomic_async(p, bytes).await?)
 }
 
 fn file_name(p: &Path) -> String {
     p.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default()
 }
 
-fn cmd(program: &str) -> tokio::process::Command {
-    #[allow(unused_mut)]
-    let mut c = tokio::process::Command::new(program);
-    #[cfg(windows)]
-    c.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
-    c.kill_on_drop(true);
-    c
-}
+/// Durées maximales : un fichier illisible ou un NAS qui ne répond plus ne bloque pas la génération.
+const PROBE_SECS: u64 = 60;
+const CAPTURE_SECS: u64 = 120;
 
 async fn ffprobe_duration(video: &Path) -> Option<f64> {
-    let out = cmd(&crate::extra::tool("ffprobe"))
-        .args(["-v", "error", "-show_entries", "format=duration", "-of", "default=nw=1:nk=1"])
-        .arg(video)
-        .output()
-        .await
-        .ok()?;
+    let mut c = cmd(&crate::extra::tool("ffprobe"));
+    c.args(["-v", "error", "-show_entries", "format=duration", "-of", "default=nw=1:nk=1"]).arg(video);
+    let out = crate::util::output_within(c, PROBE_SECS).await?;
     String::from_utf8_lossy(&out.stdout).trim().parse().ok()
 }
 
@@ -279,7 +269,7 @@ pub async fn generate_item(ctx: &Ctx, item: &mut MediaItem, root: &Path) -> Resu
         Kind::Movie => {
             let r = gen_movie(ctx, item, &d, root).await?;
             if ctx.opts.subtitles {
-                let missed = ctx.subs_not_found.lock().unwrap().contains(&item.path);
+                let missed = ctx.subs_not_found.locked().contains(&item.path);
                 item.subs_not_found_at = if missed { crate::scanner::now_secs() } else { item.subs_not_found_at };
                 let recent = item.subs_not_found_at > 0 && crate::scanner::now_secs().saturating_sub(item.subs_not_found_at) < 14 * 24 * 3600;
                 if recent {
@@ -648,7 +638,7 @@ async fn gen_episode(ctx: &Ctx, ep: &mut Episode, sj: &Value, fb: Option<&Value>
             if let Err(e) = ctx.subtitles(&video, Target::Episode { show_tmdb_id: show_id, season: ep.season, episode: ep.episode }, media.map(audio_only).as_ref()).await {
                 ctx.sub_error(&video, e);
             }
-            if ctx.subs_not_found.lock().unwrap().contains(&ep.path) {
+            if ctx.subs_not_found.locked().contains(&ep.path) {
                 ep.subs_not_found_at = now;
             }
         }
