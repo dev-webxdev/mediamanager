@@ -35,7 +35,7 @@ export function WhatsNewPage({ current, phase, newVersion, onCheck }: {
       {CHANGELOG.map((r) => (
         <section key={r.version} className={"rel" + (r.version === current ? " now" : "")}>
           <header>
-            <h3>{t("Version {v}", { v: r.version })}</h3>
+            <h3>{t("Version {v}", { v: r.label ?? r.version })}</h3>
             {r.version === current && <span className="badge ok"><IconSparkles width={13} />{t("Installée")}</span>}
             <span className="spacer" />
             <em>{fmt(r.date)}</em>

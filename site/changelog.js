@@ -1,21 +1,8 @@
 // généré par maj-nouveautes.mjs — ne pas modifier à la main
 window.CHANGELOG = [
  {
-  "version": "1.0.1",
-  "date": "2026-11-30",
-  "items": [
-   {
-    "fr": "Séries : les titres d'épisodes de tes fiches NFO sont gardés (même après une réinstallation) et un titre inconnu n'est plus jamais effacé du nom.",
-    "en": "TV shows: episode titles from your NFO files are kept (even after a reinstall) and an unknown title is never erased from the name."
-   },
-   {
-    "fr": "Le compteur anonyme indique aussi la langue de l'appli et le lecteur prévenu (toujours désactivable dans les Réglages).",
-    "en": "The anonymous counter also reports the app language and the notified player (still can be turned off in Settings)."
-   }
-  ]
- },
- {
-  "version": "1.0.0",
+  "version": "1.0.4",
+  "label": "1.0",
   "date": "2026-11-30",
   "items": [
    {
@@ -27,12 +14,12 @@ window.CHANGELOG = [
     "en": "No key or account to create: MediaManager has its own TMDB and Fanart.tv keys (your personal key is still possible)."
    },
    {
-    "fr": "Fiches complètes pour Jellyfin, Plex, Kodi et Emby : NFO, affiches, fonds, logos, miniatures d'épisodes, sous-titres dans ta langue, notes IMDb, Rotten Tomatoes et Metacritic, bandes-annonces lues en plein écran dans l'appli, même sans Internet.",
-    "en": "Complete details for Jellyfin, Plex, Kodi and Emby: NFO files, posters, backdrops, logos, episode thumbnails, subtitles in your language, IMDb, Rotten Tomatoes and Metacritic ratings, trailers played full screen in the app, even offline."
+    "fr": "Fiches complètes pour Jellyfin, Plex, Kodi et Emby : NFO, affiches, fonds, logos, miniatures d'épisodes, sous-titres dans ta langue, notes IMDb, Rotten Tomatoes et Metacritic, bandes-annonces lues en plein écran dans l'appli, même sans Internet. Les titres d'épisodes déjà dans tes fiches sont gardés.",
+    "en": "Complete details for Jellyfin, Plex, Kodi and Emby: NFO files, posters, backdrops, logos, episode thumbnails, subtitles in your language, IMDb, Rotten Tomatoes and Metacritic ratings, trailers played full screen in the app, even offline. Episode titles already in your files are kept."
    },
    {
-    "fr": "Rangement à ton goût (par genre, un dossier par film, ou rien) et « Tout faire » en un clic, toujours après un aperçu. Déplace un film où tu veux, avec des propositions logiques.",
-    "en": "Organizing your way (by genre, one folder per movie, or nothing) and “Do it all” in one click, always after a preview. Move a movie anywhere, with sensible suggestions."
+    "fr": "Rangement à ton goût (par genre, un dossier par film, ou rien) et « Tout faire » en un clic, toujours après un aperçu. Déplace un film où tu veux, même vers un autre disque ou partage réseau, avec des propositions logiques.",
+    "en": "Organizing your way (by genre, one folder per movie, or nothing) and “Do it all” in one click, always after a preview. Move a movie anywhere, even to another drive or network share, with sensible suggestions."
    },
    {
     "fr": "Entretien : sagas à compléter, films et épisodes manquants (tu peux cacher ceux que tu ne veux pas), doublons en gardant la meilleure copie, films à remplacer par une meilleure qualité.",
@@ -47,8 +34,12 @@ window.CHANGELOG = [
     "en": "My player: Jellyfin, Plex, Emby and Kodi (beta) notified after every change, one-click sign-in."
    },
    {
-    "fr": "Thème clair ou sombre selon Windows, français et anglais, sauvegarde des réglages, « Signaler un problème », mises à jour automatiques et compteur anonyme que tu peux couper.",
-    "en": "Light or dark theme following Windows, French and English, settings backup, “Report a problem”, automatic updates and an anonymous counter you can turn off."
+    "fr": "Installation en 1 minute : l'installateur vérifie que ton PC a tout ce qu'il faut et l'installe si besoin. Mises à jour automatiques et signées.",
+    "en": "Installed in 1 minute: the installer checks that your PC has everything it needs and installs it if needed. Automatic, signed updates."
+   },
+   {
+    "fr": "Thème clair ou sombre selon Windows, français et anglais, sauvegarde des réglages (sans tes mots de passe), « Signaler un problème » directement dans l'appli et compteur anonyme que tu peux couper.",
+    "en": "Light or dark theme following Windows, French and English, settings backup (without your passwords), “Report a problem” right inside the app and an anonymous counter you can turn off."
    }
   ]
  }
