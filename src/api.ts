@@ -326,6 +326,7 @@ export const api = {
   exportSettings: (path: string) => invoke<void>("export_settings", { path }),
   importSettings: (path: string) => invoke<[number, string[]]>("import_settings", { path }),
   reportInfo: () => invoke<{ version: string; os: string; log: string }>("report_info"),
+  sendReport: (r: { kind: "bug" | "idee"; title: string; message: string; email: string; log: string | null; elapsed: number }) => invoke<void>("send_report", r),
   historyClear: () => invoke<void>("history_clear"),
   saveEdits: (id: string, edits: Edits | null) => invoke<MediaItem>("save_edits", { id, edits }),
   imageChoices: (id: string) => invoke<ImageChoice[]>("image_choices", { id }),

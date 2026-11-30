@@ -1,5 +1,5 @@
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { reportProblem } from "../report";
+import { ReportModal } from "./ReportModal";
 import { exportSettingsFile, importSettingsFile } from "../backup";
 import { useEffect, useRef, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
@@ -310,6 +310,7 @@ export function SettingsPage({ settings, onSave, notify, identified, busy, onRat
   identified: number; busy: boolean; onRatingsAll: () => void;
 }) {
   const [theme, setTheme] = useState<ThemeChoice>(themeChoice);
+  const [reporting, setReporting] = useState(false);
   // « Ajouter les notes à toute ma bibliothèque » : proposé une seule fois
   const [ratingsDone, setRatingsDone] = useState(() => { try { return localStorage.getItem("mm-ratings-done") === "1"; } catch { return false; } });
   const [s, setS] = useState(settings);
@@ -527,9 +528,10 @@ export function SettingsPage({ settings, onSave, notify, identified, busy, onRat
         <button className="btn" onClick={() => importSettingsFile().then((m) => { if (m) { notify(m); setTimeout(() => window.location.reload(), 1500); } }).catch((e) => notify(String(e), false))}><IconUndo width={16} />{t("Restaurer")}</button>
       </div>
       <div className="report-box">
-        <div><b>{t("Un problème ?")}</b><span>{t("Le formulaire s'ouvre déjà rempli : version, Windows et fin du journal, sans tes chemins, adresses ni clés. Tu relis, tu décris ce qui s'est passé et tu l'envoies toi-même.")}</span></div>
-        <button className="btn" onClick={() => reportProblem().catch((e) => notify(String(e), false))}><IconAlert width={16} />{t("Signaler un problème")}</button>
+        <div><b>{t("Un problème ? Une idée ?")}</b><span>{t("Écris-le directement ici, sans compte à créer. La version, Windows et la fin du journal (sans tes chemins, adresses ni clés) peuvent être joints : tu vois tout avant d'envoyer.")}</span></div>
+        <button className="btn" onClick={() => setReporting(true)}><IconAlert width={16} />{t("Signaler un problème")}</button>
       </div>
+      {reporting && <ReportModal onClose={() => setReporting(false)} />}
       <p className="diag-link"><button onClick={onDiag}>{t("Ouvrir le journal technique complet")}</button></p>
     </div>
   );

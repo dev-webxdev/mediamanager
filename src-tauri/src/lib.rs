@@ -204,14 +204,68 @@ fn anonymize_log(text: &str, max_chars: usize) -> String {
 
 /// Infos d'un signalement : version, Windows, fin du journal anonymisée.
 #[tauri::command]
-fn report_info(app: AppHandle) -> serde_json::Value {
-    let log = diag::path().and_then(|p| std::fs::read(p).ok()).map(|b| String::from_utf8_lossy(&b).into_owned()).unwrap_or_default();
-    let os = std::process::Command::new("cmd").args(["/C", "ver"]).output().ok().map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).unwrap_or_default();
-    serde_json::json!({
-        "version": app.package_info().version.to_string(),
-        "os": os,
-        "log": anonymize_log(&log, 2500),
+async fn report_info(app: AppHandle) -> serde_json::Value {
+    let version = app.package_info().version.to_string();
+    tauri::async_runtime::spawn_blocking(move || {
+        let log = diag::path().and_then(|p| std::fs::read(p).ok()).map(|b| String::from_utf8_lossy(&b).into_owned()).unwrap_or_default();
+        serde_json::json!({ "version": version, "os": windows_version(), "log": anonymize_log(&log, 2500) })
     })
+    .await
+    .unwrap_or_default()
+}
+
+/// « Microsoft Windows [version 10.0.26100.1] », sans fenêtre noire qui clignote.
+fn windows_version() -> String {
+    let mut cmd = std::process::Command::new("cmd");
+    cmd.args(["/C", "ver"]);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    }
+    cmd.output().ok().map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string()).unwrap_or_default()
+}
+
+/// Service qui reçoit les messages du site et de l'appli (il les envoie par e-mail au développeur).
+const CONTACT_API: &str = "https://contact.webxdev.cloud/send";
+
+/// « Signaler un problème » depuis l'appli : envoyé seulement quand l'utilisateur clique sur Envoyer,
+/// avec exactement ce qu'il a vu dans la fenêtre (le journal est déjà anonymisé et peut être retiré).
+#[tauri::command]
+async fn send_report(app: AppHandle, kind: String, title: String, message: String, email: String, log: Option<String>, elapsed: f64) -> Res<()> {
+    let version = app.package_info().version.to_string();
+    let (title, message, email) = (title.trim().to_string(), message.trim().to_string(), email.trim().to_string());
+    if title.is_empty() && message.is_empty() {
+        return Err(tr!("Écris au moins une phrase avant d'envoyer.", "Write at least one sentence before sending."));
+    }
+    let mut body = message;
+    if let Some(log) = log.filter(|l| !l.trim().is_empty()) {
+        body.push_str(&format!("\n\n— Envoyé depuis l'appli —\n{}\n\n{}", windows_version(), log));
+    } else {
+        body.push_str(&format!("\n\n— Envoyé depuis l'appli —\n{}", windows_version()));
+    }
+    let payload = serde_json::json!({
+        "site": "MediaManager", "app": "MediaManager", "version": version,
+        "type": if kind == "idee" { "Idée" } else { "Bug" },
+        "title": title, "message": body, "email": email, "website": "", "elapsed": elapsed,
+    });
+    let client = reqwest::Client::builder()
+        .user_agent(format!("Mozilla/5.0 (Windows NT 10.0; Win64; x64) MediaManager/{version}"))
+        .timeout(std::time::Duration::from_secs(15))
+        .build()
+        .map_err(|e| e.to_string())?;
+    let res = client.post(CONTACT_API).json(&payload).send().await.map_err(|_| tr!("Pas de connexion au service d'envoi.", "Can't reach the sending service."))?;
+    let status = res.status();
+    let ok = res.json::<serde_json::Value>().await.ok().and_then(|j| j.get("ok").and_then(|v| v.as_bool())).unwrap_or(false);
+    if status.is_success() && ok {
+        diag::write("info", "signalement envoyé depuis l'appli");
+        Ok(())
+    } else if status.as_u16() == 429 {
+        Err(tr!("Trop de messages d'un coup : réessaie dans quelques minutes.", "Too many messages at once: try again in a few minutes."))
+    } else {
+        diag::write("warn", &format!("signalement refusé par le service d'envoi (HTTP {})", status.as_u16()));
+        Err(tr!("Le service d'envoi ne répond pas pour le moment.", "The sending service isn't answering right now."))
+    }
 }
 
 #[cfg(test)]
@@ -2303,6 +2357,7 @@ pub fn run() {
             test_tmdb,
             builtin_keys,
             report_info,
+            send_report,
             export_settings,
             import_settings,
             test_omdb,

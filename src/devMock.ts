@@ -102,6 +102,8 @@ export async function installMock() {
         { itemId: "c", path: "Y:\Séries\The 100\Season 04\The 100 - S04E06.avi", size: 350000000, resolution: "SD", hdr: "", source: "", keep: false }] }];
       case "delete_duplicates": return { deleted: 2, freed: 2450000000, errors: [] };
       case "delete_items": return { deleted: 1, freed: 8400000000, errors: [] };
+      case "report_info": return { version: "1.0.1", os: "Microsoft Windows [version 10.0.26300.1]", log: "2026-11-30 08:15 info — démarrage de MediaManager 1.0.1 —\n2026-11-30 08:15 info scan <chemin> : 281 films\n2026-11-30 08:16 warn Jellyfin <ip> : pas de réponse" };
+      case "send_report": return null;
       case "undo_delete": return 1;
       case "history_list": return [
         { id: "3", at: Date.now() / 1000 - 600, kind: "delete", label: "Corbeille : « Inception »", count: 1, undone: false, expired: false },

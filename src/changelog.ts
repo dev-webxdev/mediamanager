@@ -8,6 +8,11 @@ export interface Release { version: string; date: string; items: Change[] }
 
 export const CHANGELOG: Release[] = [
   {
+    version: "1.0.2", date: "2026-11-30", items: [
+      { fr: "« Signaler un problème » s'ouvre tout de suite dans l'appli : plus besoin de compte GitHub, tu vois exactement ce qui part avant d'envoyer.", en: "“Report a problem” opens instantly inside the app: no GitHub account needed, and you see exactly what is sent before sending." },
+    ],
+  },
+  {
     version: "1.0.1", date: "2026-11-30", items: [
       { fr: "Séries : les titres d'épisodes de tes fiches NFO sont gardés (même après une réinstallation) et un titre inconnu n'est plus jamais effacé du nom.", en: "TV shows: episode titles from your NFO files are kept (even after a reinstall) and an unknown title is never erased from the name." },
       { fr: "Le compteur anonyme indique aussi la langue de l'appli et le lecteur prévenu (toujours désactivable dans les Réglages).", en: "The anonymous counter also reports the app language and the notified player (still can be turned off in Settings)." },
