@@ -30,7 +30,7 @@
     const fmt = (d) => new Date(d + "T12:00:00").toLocaleDateString(l === "fr" ? "fr-FR" : "en-US", { day: "numeric", month: "long", year: "numeric" });
     const esc = (s) => s.replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
     document.getElementById("rels").innerHTML = (window.CHANGELOG || []).map((r) =>
-      `<article class="rel"><header><h3>Version ${r.version}</h3><time>${fmt(r.date)}</time></header><ul>${r.items.map((i) => `<li>${esc(l === "fr" ? i.fr : i.en)}</li>`).join("")}</ul></article>`).join("");
+      `<article class="rel"><header><h3>Version ${esc(r.label ? (l === "fr" ? r.label.fr : r.label.en) : r.version)}</h3><time>${fmt(r.date)}</time></header><ul>${r.items.map((i) => `<li>${esc(l === "fr" ? i.fr : i.en)}</li>`).join("")}</ul></article>`).join("");
   }
   window.addEventListener("langchange", (e) => render(e.detail));
 </script>

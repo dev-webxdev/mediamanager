@@ -1,16 +1,15 @@
 /**
  * Nouveautés de chaque version, affichées dans Réglages → Nouveautés et juste après une mise à jour.
  * À compléter à chaque publication (la plus récente en premier).
- * La 1.0 est la première version officielle : elle résume tout le développement.
- * `label` : nom montré aux gens quand il diffère du numéro technique (la 1.0 est techniquement la 1.0.4 ;
- * le numéro technique ne doit jamais redescendre, sinon les applis installées ne se mettraient plus à jour).
+ * La 1.0.0 est la première version officielle : elle résume tout le développement.
+ * `label` : titre montré à la place du numéro (facultatif), en français et en anglais.
  */
 export interface Change { fr: string; en: string }
-export interface Release { version: string; label?: string; date: string; items: Change[] }
+export interface Release { version: string; label?: Change; date: string; items: Change[] }
 
 export const CHANGELOG: Release[] = [
   {
-    version: "1.0.4", label: "1.0", date: "2026-11-30", items: [
+    version: "1.0.0", label: { fr: "1.0.0 — Première version officielle", en: "1.0.0 — First official release" }, date: "2026-11-30", items: [
       { fr: "Bibliothèque : tes films, séries et animés reconnus tout seuls sur ton PC ou ton NAS, affichés comme sur une plateforme de streaming (grandes affiches, rangées par genre, badges 4K / HDR / Dolby Vision).", en: "Library: your movies, TV shows and anime recognized automatically on your PC or NAS, shown like a streaming service (big posters, rows by genre, 4K / HDR / Dolby Vision badges)." },
       { fr: "Aucune clé ni compte à créer : MediaManager a ses propres clés TMDB et Fanart.tv (ta clé perso reste possible).", en: "No key or account to create: MediaManager has its own TMDB and Fanart.tv keys (your personal key is still possible)." },
       { fr: "Fiches complètes pour Jellyfin, Plex, Kodi et Emby : NFO, affiches, fonds, logos, miniatures d'épisodes, sous-titres dans ta langue, notes IMDb, Rotten Tomatoes et Metacritic, bandes-annonces lues en plein écran dans l'appli, même sans Internet. Les titres d'épisodes déjà dans tes fiches sont gardés.", en: "Complete details for Jellyfin, Plex, Kodi and Emby: NFO files, posters, backdrops, logos, episode thumbnails, subtitles in your language, IMDb, Rotten Tomatoes and Metacritic ratings, trailers played full screen in the app, even offline. Episode titles already in your files are kept." },

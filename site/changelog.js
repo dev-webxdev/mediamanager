@@ -1,8 +1,11 @@
 // généré par maj-nouveautes.mjs — ne pas modifier à la main
 window.CHANGELOG = [
  {
-  "version": "1.0.4",
-  "label": "1.0",
+  "version": "1.0.0",
+  "label": {
+   "fr": "1.0.0 — Première version officielle",
+   "en": "1.0.0 — First official release"
+  },
   "date": "2026-11-30",
   "items": [
    {
