@@ -62,7 +62,8 @@ pub(crate) fn path_relevant(rel: &Path, data_change: bool, is_dir: impl FnOnce()
         .collect();
     let Some((last, parents)) = names.split_last() else { return false };
     // dans un dossier que le scan ne parcourt pas : rien à voir
-    if parents.iter().any(|d| crate::parse::is_ignored_dir(d)) || last.starts_with('.') {
+    // copie en cours de l'appli (« .mm-part ») : seul le renommage final, vers le vrai nom, compte
+    if parents.iter().any(|d| crate::parse::is_ignored_dir(d)) || last.starts_with('.') || crate::util::is_part_name(last) {
         return false;
     }
     if crate::parse::is_video(Path::new(last)) {
@@ -170,5 +171,10 @@ mod tests {
         assert!(!path_relevant(Path::new("Film (2020)/Film (2020).nfo"), true, never));
         // fichier inconnu qui existe : pas un dossier
         assert!(!path_relevant(Path::new("Film (2020)/README"), false, || Some(false)));
+        // copie en cours de l'appli : ignorée (seul le renommage final vers « .mkv » compte)
+        assert!(!path_relevant(Path::new("Drame/Film (2020).mkv.mm-part"), false, never));
+        assert!(!path_relevant(Path::new("Drame/Film (2020).mm-part"), false, never));
+        assert!(!path_relevant(Path::new("Drame/Film (2020).mm-part/Film (2020).mkv"), false, never));
+        assert!(path_relevant(Path::new("Drame/Film (2020).mkv"), false, never));
     }
 }

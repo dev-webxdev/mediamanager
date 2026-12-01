@@ -170,4 +170,15 @@ export const EN_APP: Record<string, string> = {
   "Bande-annonce téléchargée": "Trailer downloaded",
   "Effacer la recherche": "Clear search",
   "Aucun résultat pour « {q} ».": "No results for “{q}”.",
+  // déplacement en arrière-plan, fermeture pendant une copie
+  "« {title} » : en attente de la fin de : {task}…": "“{title}”: waiting for this to finish: {task}…",
+  "« {title} » : copie {line}": "“{title}”: copying {line}",
+  "Arrêter": "Stop",
+  "Un déplacement est en cours": "A move is in progress",
+  "Attendre": "Wait",
+  "Arrêter et fermer": "Stop and close",
+  "« {title} » est en train d'être copié ({line}).": "“{title}” is being copied ({line}).",
+  "Des fichiers sont en train d'être déplacés.": "Files are being moved.",
+  "Arrêt du déplacement et remise en ordre…": "Stopping the move and tidying up…",
+  "Attendre : le déplacement continue, tu pourras fermer l'appli ensuite. Arrêter et fermer : la copie partielle est effacée, le film reste à sa place d'origine, puis l'appli se ferme.": "Wait: the move keeps going, you can close the app afterwards. Stop and close: the partial copy is deleted, the movie stays where it was, then the app closes.",
 };

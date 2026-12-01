@@ -105,6 +105,17 @@ pub fn plan(item: &MediaItem, target: &Path, libs: &[Library], all: &[MediaItem]
     if !ops.iter().any(|o| matches!(o, Op::Move { .. })) {
         return None;
     }
+    // autre bibliothèque ou autre volume : Windows ne peut pas simplement renommer, tout est copié
+    // (deux espaces ZFS d'un même partage TrueNAS, par exemple) ; prévenu dans l'aperçu
+    let mut warnings = vec![];
+    if needs_copy(&dir, target, from_lib.id != to_lib.id) {
+        let size: u64 = ops.iter().filter_map(|o| if let Op::Move { from, .. } = o { Some(crate::util::tree_size(Path::new(from))) } else { None }).sum();
+        warnings.push(tr!(
+            "Ce déplacement demande une copie complète ({}) : ça peut prendre quelques minutes.",
+            "This move needs a full copy ({}): it may take a few minutes.",
+            size_label(size)
+        ));
+    }
     let show = |p: &Path, r: &Path, l: &Library| if same_path(r, &root) && from_lib.id == to_lib.id { rel(p, r) } else { format!("{} › {}", lib_name(l), rel(p, r)) };
     let mut p = Plan {
         item_id: item.id.clone(),
@@ -114,10 +125,32 @@ pub fn plan(item: &MediaItem, target: &Path, libs: &[Library], all: &[MediaItem]
         ops,
         conflict: None,
         new_item_path: None,
-        warnings: vec![],
+        warnings,
     };
     check_conflicts(&mut p);
     Some(p)
+}
+
+/// Le déplacement de `from` vers `to` sera-t-il une copie (et non un renommage instantané) ?
+/// Autre bibliothèque (souvent un autre espace du NAS) ou autre volume connu.
+fn needs_copy(from: &Path, to: &Path, other_library: bool) -> bool {
+    if other_library {
+        return true;
+    }
+    matches!((crate::paths::file_id(from), crate::paths::file_id(to)), (Some((a, _)), Some((b, _))) if a != b)
+}
+
+/// « 16 Go », « 1,4 Go », « 700 Mo » (comme l'interface : 1 Go = 1 000 000 000 octets).
+pub fn size_label(bytes: u64) -> String {
+    let g = bytes as f64 / 1e9;
+    if g >= 10.0 {
+        tr!("{:.0} Go", "{:.0} GB", g)
+    } else if g >= 1.0 {
+        let s = format!("{g:.1}");
+        if crate::i18n::en() { format!("{s} GB") } else { format!("{} Go", s.replace('.', ",")) }
+    } else {
+        tr!("{} Mo", "{} MB", (bytes as f64 / 1e6).ceil() as u64)
+    }
 }
 
 /// Propositions logiques, la meilleure d'abord. Seules celles qui déplacent vraiment le film sont gardées.
@@ -231,6 +264,16 @@ mod tests {
         let p = plan(&m, Path::new(&ts[0].dir), &libs, &all).unwrap();
         assert!(p.conflict.is_none());
         assert!(matches!(&p.ops[0], Op::Move { to, .. } if to.ends_with("Cars (2006)")), "le dossier entier part : {:?}", p.ops);
+        // autre bibliothèque : l'aperçu prévient que tout sera copié
+        assert_eq!(p.warnings.len(), 1, "{:?}", p.warnings);
+        assert!(p.warnings[0].contains("copie complète"), "{:?}", p.warnings);
+    }
+
+    #[test]
+    fn sizes_are_readable() {
+        assert_eq!(size_label(16_100_000_000), "16 Go");
+        assert_eq!(size_label(1_500_000_000), "1,5 Go");
+        assert_eq!(size_label(700_000_000), "700 Mo");
     }
 
     #[test]
@@ -248,6 +291,8 @@ mod tests {
         let p = plan(&m, &films.join("Drame"), &libs, &[m.clone()]).unwrap();
         let moved: Vec<String> = p.ops.iter().filter_map(|o| if let Op::Move { from, .. } = o { Some(from.clone()) } else { None }).collect();
         assert_eq!(moved.len(), 2, "{moved:?}");
+        // même bibliothèque, même disque : simple renommage, aucune note
+        assert!(p.warnings.is_empty(), "{:?}", p.warnings);
         assert!(!moved.iter().any(|f| f.contains("Autre")));
         // déjà à la racine : la racine n'est pas proposée
         assert!(!targets(&m, &libs, &[m.clone()]).iter().any(|x| same_path(Path::new(&x.dir), &films)));

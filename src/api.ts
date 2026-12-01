@@ -318,7 +318,11 @@ export const api = {
   moveTargets: (id: string) => invoke<MoveTarget[]>("move_targets", { id }),
   previewMove: (id: string, dir: string) => invoke<Plan>("preview_move", { id, dir }),
   previewRename: (ids: string[]) => invoke<Plan[]>("preview_rename", { ids }),
-  applyRename: (plans: Plan[], label?: string) => invoke<{ moved: number; errors: string[] }>("apply_rename", { plans, label }),
+  applyRename: (plans: Plan[], label?: string) => invoke<{ moved: number; errors: string[]; cancelled?: boolean }>("apply_rename", { plans, label }),
+  /** Arrête le déplacement en cours (copie partielle effacée, source intacte). */
+  cancelMove: () => invoke<void>("cancel_move"),
+  /** Arrête le déplacement en cours puis ferme l'appli. */
+  stopAndClose: () => invoke<void>("stop_and_close"),
   historyList: () => invoke<HistoryEntry[]>("history_list"),
   undoEntry: (id: string) => invoke<{ moved: number; errors: string[] }>("undo_entry", { id }),
   diagPath: () => invoke<string | null>("diag_path"),
@@ -464,6 +468,24 @@ export const formatSize = (b: number) => {
   if (b > 1e12) return f(b / 1e12, 2) + " " + t("To");
   if (b > 1e9) return f(b / 1e9, 1) + " " + t("Go");
   return f(b / 1e6, 0) + " " + t("Mo");
+};
+
+/** Avancement d'un déplacement (événement « move-progress ») : « waiting » = une autre tâche tient
+ * le verrou, « started » = attente finie, « copying » = copie entre deux disques ou espaces du NAS. */
+export interface MoveStatus { phase: "waiting" | "started" | "copying" | "done"; file: string; done: number; total: number; waitingFor?: string | null }
+
+/** « 6,1 / 16 Go · environ 9 min » d'après l'avancement et le temps déjà passé. */
+export const moveLine = (s: MoveStatus, startedAt: number | null) => {
+  // les deux nombres dans l'unité du total (« 0,4 / 16 Go », pas « 400 Mo / 16 Go »)
+  const big = s.total > 1e9;
+  const f = (n: number) => (n / (big ? 1e9 : 1e6)).toLocaleString(locale(), { minimumFractionDigits: big ? 1 : 0, maximumFractionDigits: big ? 1 : 0 });
+  const sizes = `${f(s.done)} / ${f(s.total)} ${t(big ? "Go" : "Mo")}`;
+  if (!startedAt || s.done <= 0 || s.total <= 0 || s.done >= s.total) return sizes;
+  const elapsed = (Date.now() - startedAt) / 1000;
+  if (elapsed < 3) return sizes;
+  const left = (elapsed * (s.total - s.done)) / s.done;
+  const eta = left < 60 ? t("moins d'une minute") : t("environ {n} min", { n: Math.ceil(left / 60) });
+  return `${sizes} · ${eta}`;
 };
 
 export interface DupFile { itemId: string; path: string; size: number; resolution: string; hdr: string; source: string; keep: boolean }

@@ -17,11 +17,33 @@ pub struct AppState {
     pub dir: PathBuf,
     pub data: Mutex<Data>,
     busy: AtomicBool,
+    /// nom de la tâche qui tient le verrou (« scan », « analyse »…), montré à qui attend
+    busy_label: Mutex<String>,
+    /// arrêt demandé du déplacement en cours (bouton « Arrêter le déplacement »)
+    pub move_cancel: AtomicBool,
+    /// avancement de la copie en cours (montré si l'utilisateur veut fermer l'appli)
+    pub move_status: Mutex<Option<MoveStatus>>,
+    /// fermeture acceptée malgré un déplacement (« Arrêter et fermer ») : laisse passer la suivante
+    pub close_ok: AtomicBool,
     /// fichiers en cours de déplacement ou de suppression (corbeille, renommage, annulation) :
     /// la fenêtre attend la fin avant de fermer l'appli
     moving: AtomicUsize,
     /// une seule écriture de data.json à la fois
     save_lock: Mutex<()>,
+}
+
+/// Avancement d'un déplacement qui copie (événement « move-progress »).
+#[derive(Clone, Debug, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MoveStatus {
+    /// "waiting" (une autre tâche tient le verrou), "copying" (copie entre deux disques/espaces), "done"
+    pub phase: String,
+    /// titre du film (ou nombre d'éléments)
+    pub file: String,
+    pub done: u64,
+    pub total: u64,
+    /// phase "waiting" : tâche attendue (« scan », « analyse »…)
+    pub waiting_for: Option<String>,
 }
 
 /// Libère le verrou "tâche en cours" quand il sort du scope.
@@ -85,7 +107,15 @@ impl AppState {
         }
         let data = best.map(|(_, d)| d).unwrap_or_default();
         crate::scanner::set_library_roots(&dir, &data.libraries);
-        Self { dir, data: Mutex::new(data), busy: AtomicBool::new(false), moving: AtomicUsize::new(0), save_lock: Mutex::new(()) }
+        Self {
+            dir,
+            data: Mutex::new(data),
+            busy: AtomicBool::new(false),
+            busy_label: Mutex::new(String::new()),
+            move_cancel: AtomicBool::new(false),
+            move_status: Mutex::new(None),
+            close_ok: AtomicBool::new(false),
+            moving: AtomicUsize::new(0), save_lock: Mutex::new(()) }
     }
 
     pub fn save(&self) {
@@ -120,30 +150,37 @@ impl AppState {
     }
 
     /// Attend que la tâche en cours se termine au lieu de refuser (file d'attente).
-    pub async fn wait_busy(&self, mut on_wait: impl FnMut()) -> BusyGuard<'_> {
+    /// `label` : nom de cette tâche, montré à celles qui l'attendront. `on_wait` n'est appelé que si
+    /// le verrou est vraiment pris par une autre tâche, avec le nom de celle-ci (une seule fois).
+    pub async fn wait_busy(&self, label: impl Into<String>, mut on_wait: impl FnMut(&str)) -> BusyGuard<'_> {
         let mut notified = false;
         while self.busy.swap(true, Ordering::SeqCst) {
             if !notified {
-                on_wait();
+                let holder = self.busy_label.locked().clone();
+                on_wait(&holder);
                 notified = true;
             }
             tokio::time::sleep(std::time::Duration::from_millis(250)).await;
         }
+        *self.busy_label.locked() = label.into();
         BusyGuard(&self.busy)
     }
 
     /// Prend le verrou « tâche en cours » seulement s'il est libre (sans attendre).
-    pub fn try_busy(&self) -> Option<BusyGuard<'_>> {
-        (!self.busy.swap(true, Ordering::SeqCst)).then(|| BusyGuard(&self.busy))
+    pub fn try_busy(&self, label: &str) -> Option<BusyGuard<'_>> {
+        let g = (!self.busy.swap(true, Ordering::SeqCst)).then(|| BusyGuard(&self.busy))?;
+        *self.busy_label.locked() = label.to_string();
+        Some(g)
     }
+
 
     /// Attend (en bloquant, au plus `max`) qu'aucune tâche ne tourne et qu'aucun fichier ne bouge,
     /// puis garde le verrou « tâche en cours » : rien de nouveau ne démarre. None : toujours occupé.
-    pub fn wait_idle_blocking(&self, max: std::time::Duration) -> Option<BusyGuard<'_>> {
+    pub fn wait_idle_blocking(&self, label: &str, max: std::time::Duration) -> Option<BusyGuard<'_>> {
         let start = std::time::Instant::now();
         loop {
             if !self.is_moving() {
-                if let Some(g) = self.try_busy() {
+                if let Some(g) = self.try_busy(label) {
                     // les déplacements démarrent sous le verrou : plus rien ne peut commencer
                     if !self.is_moving() {
                         return Some(g);
@@ -249,14 +286,14 @@ mod tests {
         }
         assert!(!st.is_moving());
         // au repos : verrou pris tout de suite ; occupé : refus au bout du délai
-        let g = st.wait_idle_blocking(std::time::Duration::from_millis(10)).expect("au repos");
-        assert!(st.try_busy().is_none());
-        assert!(st.wait_idle_blocking(std::time::Duration::from_millis(10)).is_none());
+        let g = st.wait_idle_blocking("test", std::time::Duration::from_millis(10)).expect("au repos");
+        assert!(st.try_busy("test").is_none());
+        assert!(st.wait_idle_blocking("test", std::time::Duration::from_millis(10)).is_none());
         drop(g);
         let _m = st.moving_files();
-        assert!(st.wait_idle_blocking(std::time::Duration::from_millis(10)).is_none(), "fichiers en cours de déplacement");
+        assert!(st.wait_idle_blocking("test", std::time::Duration::from_millis(10)).is_none(), "fichiers en cours de déplacement");
         drop(_m);
-        assert!(st.try_busy().is_some());
+        assert!(st.try_busy("test").is_some());
         let _ = std::fs::remove_dir_all(&st.dir);
     }
 }
