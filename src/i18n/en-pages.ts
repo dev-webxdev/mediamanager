@@ -311,4 +311,5 @@ export const EN_PAGES: Record<string, string> = {
   "(journal vide)": "(empty log)",
   "Chargement…": "Loading…",
   "Envoyer par GitHub à la place": "Send via GitHub instead",
+  "Dossier à trier (les films qui y arrivent sont proposés au rangement)": "To-sort folder (movies that land here are offered to be organized)",
 };

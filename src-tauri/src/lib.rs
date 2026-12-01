@@ -8,6 +8,7 @@ mod extra;
 mod episodes;
 mod generate;
 mod genre;
+mod inbox;
 mod history;
 mod media;
 mod missing;
@@ -425,7 +426,7 @@ async fn add_library(app: AppHandle, state: State<'_, AppState>, path: String, k
             return Err(tr!("Ce dossier est déjà dans tes bibliothèques.", "This folder is already in your libraries."));
         }
         let id = scanner::id_for(&PathBuf::from(format!("{path}|{kind:?}")));
-        d.libraries.push(Library { id, path, kind });
+        d.libraries.push(Library { id, path, kind, inbox: None });
         d.libraries.clone()
     };
     state.save();
@@ -1437,7 +1438,8 @@ fn genre_plans(snap: state::Data, ids: Option<Vec<String>>) -> Vec<Plan> {
         return vec![];
     }
     let mut folders: HashMap<String, (PathBuf, Vec<String>)> = HashMap::new();
-    for l in snap.libraries.iter().filter(|l| l.kind == Kind::Movie) {
+    // dossier à trier : ses films partent dans une autre bibliothèque (needs_inbox), pas dans un genre sur place
+    for l in snap.libraries.iter().filter(|l| l.kind == Kind::Movie && !inbox::is_inbox(l)) {
         let root = PathBuf::from(&l.path);
         let f = genre::genre_folders(&root);
         folders.insert(l.id.clone(), (root, f));
@@ -1472,6 +1474,45 @@ async fn needs_genre(state: State<'_, AppState>) -> Res<Vec<String>> {
 async fn preview_genre(state: State<'_, AppState>, ids: Vec<String>) -> Res<Vec<Plan>> {
     let snap = state.snapshot();
     tauri::async_runtime::spawn_blocking(move || genre_plans(snap, Some(ids))).await.map_err(err)
+}
+
+/// Films posés dans un dossier à trier, avec leur destination proposée (filtre « À ranger »).
+#[tauri::command]
+async fn needs_inbox(state: State<'_, AppState>) -> Res<Vec<inbox::InboxItem>> {
+    let snap = state.snapshot();
+    let plans = tauri::async_runtime::spawn_blocking(move || scanner::with_dir_cache(|| inbox::plans(&snap.libraries, &snap.items, &snap.settings.organize, None)))
+        .await
+        .map_err(err)?;
+    Ok(plans.into_iter().filter(|(p, _)| p.conflict.is_none()).map(|(_, i)| i).collect())
+}
+
+/// Aperçu du déplacement des films d'un dossier à trier vers leur place (moteur de « Déplacer vers… »).
+#[tauri::command]
+async fn preview_inbox(state: State<'_, AppState>, ids: Vec<String>) -> Res<Vec<Plan>> {
+    let snap = state.snapshot();
+    tauri::async_runtime::spawn_blocking(move || scanner::with_dir_cache(|| inbox::plans(&snap.libraries, &snap.items, &snap.settings.organize, Some(&ids))))
+        .await
+        .map_err(err)
+        .map(|v| v.into_iter().map(|(p, _)| p).collect())
+}
+
+/// Bibliothèques considérées comme « Dossier à trier » (case cochée, ou nom reconnu).
+#[tauri::command]
+fn inbox_libraries(state: State<'_, AppState>) -> Vec<String> {
+    state.libraries().iter().filter(|l| inbox::is_inbox(l)).map(|l| l.id.clone()).collect()
+}
+
+/// Case « Dossier à trier » d'une bibliothèque de films (Réglages → Dossiers).
+#[tauri::command]
+fn set_library_inbox(state: State<'_, AppState>, id: String, inbox: bool) -> Res<Vec<Library>> {
+    let libs = {
+        let mut d = state.data.locked();
+        let l = d.libraries.iter_mut().find(|l| l.id == id).ok_or_else(|| tr!("Bibliothèque introuvable", "Library not found"))?;
+        l.inbox = Some(inbox);
+        d.libraries.clone()
+    };
+    state.save();
+    Ok(libs)
 }
 
 /// Genres manquants : un élément reconnu tout seul (recherche TMDB) n'a pas ses genres tant qu'il
@@ -2507,6 +2548,10 @@ pub fn run() {
             download_update,
             apply_update,
             needs_genre,
+            needs_inbox,
+            preview_inbox,
+            inbox_libraries,
+            set_library_inbox,
             find_duplicates,
             undo_entry,
             history_list,

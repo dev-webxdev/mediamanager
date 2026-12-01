@@ -42,9 +42,9 @@ impl Sandbox {
     }
     fn libs(&self) -> Vec<Library> {
         vec![
-            Library { id: "films".into(), path: self.films().to_string_lossy().into(), kind: Kind::Movie },
-            Library { id: "kids".into(), path: self.kids().to_string_lossy().into(), kind: Kind::Movie },
-            Library { id: "series".into(), path: self.series().to_string_lossy().into(), kind: Kind::Tv },
+            Library { id: "films".into(), path: self.films().to_string_lossy().into(), kind: Kind::Movie, inbox: None },
+            Library { id: "kids".into(), path: self.kids().to_string_lossy().into(), kind: Kind::Movie, inbox: None },
+            Library { id: "series".into(), path: self.series().to_string_lossy().into(), kind: Kind::Tv, inbox: None },
         ]
     }
 }
@@ -814,7 +814,7 @@ fn nested_sandbox(tag: &str) -> (Sandbox, Vec<Library>) {
     put(&animes.join("Frieren").join("[SubsPlease] Frieren - 01 (1080p).mkv"), 3_000);
     put(&sb.series().join("Lupin").join("Lupin.S01E01.mkv"), 3_000);
     let mut libs = sb.libs();
-    libs.push(Library { id: "animes".into(), path: animes.to_string_lossy().into(), kind: Kind::Tv });
+    libs.push(Library { id: "animes".into(), path: animes.to_string_lossy().into(), kind: Kind::Tv, inbox: None });
     (sb, libs)
 }
 

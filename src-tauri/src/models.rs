@@ -14,6 +14,10 @@ pub struct Library {
     pub id: String,
     pub path: String,
     pub kind: Kind,
+    /// « Dossier à trier » : les films qui y arrivent sont proposés au rangement.
+    /// Absent : deviné d'après le nom du dossier (« a_trier », « Téléchargements »…).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub inbox: Option<bool>,
 }
 
 /// Ce qui existe déjà sur le disque pour un élément.

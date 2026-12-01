@@ -1,5 +1,6 @@
 // Données factices pour prévisualiser l'interface dans un navigateur (npm run dev), hors Tauri.
 import { mockIPC } from "@tauri-apps/api/mocks";
+import { emit } from "@tauri-apps/api/event";
 import type { AppData, MediaItem } from "./api";
 
 const st = (n: boolean, p: boolean, f: boolean, t: boolean, s: boolean) => ({ nfo: n, poster: p, fanart: f, thumb: t, subtitles: s });
@@ -25,7 +26,8 @@ const data: AppData = {
     seasonFolderTemplate: "Season {season:02}", episodeFileTemplate: "{show} - S{season:02}E{episode:02} - {episode_title}",
     overwrite: false, captureFallback: true, concurrency: 6, checkOnStartup: true, githubToken: "", subsSkipIfAudio: true, ignoredEpisodes: [], ignoredFilms: [], organize: "",
   },
-  libraries: [{ id: "l1", path: "D:\\Films", kind: "movie" }, { id: "l2", path: "D:\\Séries", kind: "tv" }],
+  // « a_trier » : dossier d'arrivée (reconnu par son nom) où vient d'être posé Street Fighter
+  libraries: [{ id: "l1", path: "D:\\Films", kind: "movie" }, { id: "l2", path: "D:\\Séries", kind: "tv" }, { id: "l3", path: "D:\\a_trier", kind: "movie" }],
   items: [
     m("a", "Matrix", 1999, "/f89U3ADr1oiB1s9GkdPOEpXUk5H.jpg", "/fNG7i7RqMErkcqhohV2a6cV1Ehy.jpg", 8.2, { media: mi("720p", "", ["fr"]) }),
     m("b", "Inception", 2010, "/oYuLEt3zVCKq57qu2F8dT7NIa6f.jpg", "/s3TBrRGB1iav7gFOCNx3H31MoES.jpg", 8.4, { status: st(true, true, true, true, true), addedAt: Math.floor(Date.now() / 1000), extRatings: { imdb: 8.8, imdbVotes: 2600000, rotten: 87, metacritic: 74 }, media: mi("4K", "Dolby Vision", ["fr", "en"], ["fr"]) }),
@@ -40,6 +42,17 @@ const data: AppData = {
     },
   ],
 };
+
+// film fraîchement détecté dans le dossier à trier : à générer, puis renommer, puis ranger (Films › Action)
+data.items.push(m("sf", "Street Fighter", 2026, "/d5NXSklXo0qyIYkgV94XAgMIckC.jpg", "/xJHokMbljvjADYdit5fK5VQsXEG.jpg", 6.9, {
+  libraryId: "l3", path: "D:\\a_trier\\street.fighter.2026.1080p.WEB.mkv", guessTitle: "street fighter", genres: ["Action", "Aventure"],
+  addedAt: Math.floor(Date.now() / 1000) + 60, confidence: 1, status: st(false, false, false, false, false),
+}));
+/** parcours du film du dossier à trier : renommé ? déplacé ? (« Plus tard » : rien ne change) */
+const sf = { renamed: false, moved: false };
+const inboxLibs = () => data.libraries.filter((l) => l.kind === "movie" && (l.inbox ?? /trier|inbox|download|telecharg/i.test(l.path.normalize("NFD").replace(/[\u0300-\u036f]/g, "")))).map((l) => l.id);
+const sfItem = () => data.items.find((x) => x.id === "sf")!;
+const sfFile = () => (sf.renamed ? "Street Fighter (2026).mkv" : "street.fighter.2026.1080p.WEB.mkv");
 
 // beaucoup d'éléments pour tester le défilement
 for (let n = 0; n < 40; n++) data.items.push({ ...data.items[n % 4], id: `dup${n}` });
@@ -91,7 +104,29 @@ export async function installMock() {
       case "search_tmdb": return (args as { kind: string }).kind === "tv"
         ? [{ id: 188, kind: "tv", title: "Les Animaux du Bois de Quat'sous", originalTitle: "The Animals of Farthing Wood", year: 1993, overview: "Les animaux du bois menaient jadis une vie paisible…", posterPath: null, backdropPath: null, rating: 8.2 }]
         : [];
-      case "needs_rename": return ["a", "c"];
+      case "needs_rename": return ["a", "c", ...(sf.renamed ? [] : ["sf"])];
+      case "inbox_libraries": return inboxLibs();
+      case "set_library_inbox": { const a = args as { id: string; inbox: boolean }; const l = data.libraries.find((x) => x.id === a.id); if (l) l.inbox = a.inbox; return [...data.libraries]; }
+      case "needs_inbox": return !sf.moved && inboxLibs().includes("l3") ? [{ id: "sf", dir: "D:\\Films\\Action", label: "Films › Action" }] : [];
+      case "preview_inbox": return (args as { ids: string[] }).ids.includes("sf") && !sf.moved ? [{ itemId: "sf", title: "Street Fighter", kind: "movie", ops: [], conflict: null, newItemPath: null,
+        warnings: ["Ce déplacement demande une copie complète (4,2 Go) : ça peut prendre quelques minutes."],
+        changes: [{ from: `a_trier › ${sfFile()}`, to: `Films › Action\\${sfFile()}` }] }] : [];
+      case "generate": {
+        const ids = (args as { ids: string[] }).ids;
+        if (ids.includes("sf")) { const it = sfItem(); it.status = { ...st(true, true, true, true, true), trailer: true }; emit("item-updated", it); }
+        return { ok: ids.length, failed: 0, subtitlesQuota: false, subtitlesUnavailable: false };
+      }
+      case "apply_rename": {
+        const a = args as { plans: { itemId: string; changes: { from: string }[] }[] };
+        if (a.plans.some((x) => x.itemId === "sf")) {
+          const it = sfItem();
+          // aperçu du dossier à trier : « a_trier › … » ; renommage : nom du fichier seul
+          if (a.plans.some((x) => x.itemId === "sf" && x.changes[0]?.from.startsWith("a_trier"))) { sf.moved = true; it.libraryId = "l1"; } else sf.renamed = true;
+          it.path = `${sf.moved ? "D:\\Films\\Action" : "D:\\a_trier"}\\${sfFile()}`;
+          emit("item-updated", it);
+        }
+        return { moved: a.plans.length, errors: [] };
+      }
       case "needs_genre": return ["b"];
       case "disk_space": return [{ path: "Y:\\", free: 75e9, total: 7.3e12 }];
       case "find_duplicates": return [{ key: "m1", title: "Chasse gardée", label: null, year: 2023, posterPath: null, kind: "movie", files: [
@@ -138,7 +173,8 @@ export async function installMock() {
       case "can_undo_delete": return false;
       case "trash_info": return 12400000000;
       case "empty_trash": return 12400000000;
-      case "preview_genre": return [];
+      case "preview_genre": return (args as { ids: string[] }).ids.includes("b") ? [{ itemId: "b", title: "Inception", kind: "movie", ops: [], conflict: null, newItemPath: null, warnings: [],
+        changes: [{ from: "Inception (2010)\\Inception (2010).mkv", to: "Science-Fiction\\Inception (2010)\\Inception (2010).mkv" }] }] : [];
       case "move_targets": return [
         { dir: "Z:/films_enfants/Animation", label: "films_enfants › Animation", why: "Film pour enfants : bibliothèque des enfants", best: true },
         { dir: "Z:/films/Comédie", label: "films › Comédie", why: "Genre principal du film", best: false },
@@ -196,7 +232,9 @@ export async function installMock() {
       ];
       case "saga_plan": return [{ itemId: "saga-1", title: "Gladiator - Saga → Action\\Gladiator", kind: "movie", ops: [], conflict: null, newItemPath: null,
         changes: [{ from: "Action\\Gladiator (2000)\\Gladiator (2000).mkv", to: "Action\\Gladiator\\Gladiator (2000).mkv" }, { from: "Action\\Gladiator II (2024).mkv", to: "Action\\Gladiator\\Gladiator II (2024).mkv" }] }];
-      case "preview_rename": return [{ itemId: "a", title: "Matrix", kind: "movie", ops: [], conflict: null, newItemPath: null,
+      case "preview_rename": if ((args as { ids: string[] }).ids.includes("sf")) return sf.renamed ? [] : [{ itemId: "sf", title: "Street Fighter", kind: "movie", ops: [], conflict: null, newItemPath: null,
+        changes: [{ from: "street.fighter.2026.1080p.WEB.mkv", to: "Street Fighter (2026).mkv" }] }];
+        return [{ itemId: "a", title: "Matrix", kind: "movie", ops: [], conflict: null, newItemPath: null,
         changes: [{ from: "matrix.1999.1080p\\The.Matrix.1999.1080p.BluRay.mkv", to: "Matrix (1999)\\Matrix (1999).mkv" }] }];
       default: return null;
     }

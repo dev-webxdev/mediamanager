@@ -107,6 +107,8 @@ export interface Library {
   id: string;
   path: string;
   kind: Kind;
+  /** « Dossier à trier » coché ou décoché à la main (absent : deviné d'après le nom du dossier) */
+  inbox?: boolean;
 }
 
 export interface Settings {
@@ -221,6 +223,8 @@ export interface Saga {
 
 /** Destination proposée par « Déplacer vers… » */
 export interface MoveTarget { dir: string; label: string; why: string; best: boolean }
+/** Film d'un dossier à trier, avec sa destination proposée (« films › Action »). */
+export interface InboxItem { id: string; dir: string; label: string }
 
 export interface SagaPart {
   tmdbId: number;
@@ -315,6 +319,12 @@ export const api = {
   diskSpace: () => invoke<{ path: string; free: number; total: number }[]>("disk_space"),
   deleteDuplicates: (paths: string[]) => invoke<{ deleted: number; freed: number; errors: string[] }>("delete_duplicates", { paths }),
   previewGenre: (ids: string[]) => invoke<Plan[]>("preview_genre", { ids }),
+  /** Films des dossiers à trier, avec leur destination proposée. */
+  needsInbox: () => invoke<InboxItem[]>("needs_inbox"),
+  previewInbox: (ids: string[]) => invoke<Plan[]>("preview_inbox", { ids }),
+  /** Bibliothèques traitées comme « Dossier à trier » (case cochée ou nom reconnu). */
+  inboxLibraries: () => invoke<string[]>("inbox_libraries"),
+  setLibraryInbox: (id: string, inbox: boolean) => invoke<Library[]>("set_library_inbox", { id, inbox }),
   moveTargets: (id: string) => invoke<MoveTarget[]>("move_targets", { id }),
   previewMove: (id: string, dir: string) => invoke<Plan>("preview_move", { id, dir }),
   previewRename: (ids: string[]) => invoke<Plan[]>("preview_rename", { ids }),

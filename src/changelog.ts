@@ -9,6 +9,13 @@ export interface Release { version: string; label?: Change; date: string; items:
 
 export const CHANGELOG: Release[] = [
   {
+    version: "1.2.2", date: "2026-12-01", items: [
+      { fr: "Un film posé dans ton dossier à trier (« a_trier », « Téléchargements »…) : après la génération et le renommage, l'appli te propose de le déplacer à sa place, par exemple « films › Action » (films enfants pour un dessin animé). « Plus tard » ne le repropose plus avant le prochain démarrage.", en: "A movie dropped in your to-sort folder (“a_trier”, “Downloads”…): after generating and renaming, the app offers to move it where it belongs, for example “films › Action” (the kids library for a cartoon). “Later” won't offer it again until the next start." },
+      { fr: "Ces films apparaissent dans « À ranger » avec leur destination, et « Tout ranger » les déplace tous d'un coup, toujours après un aperçu.", en: "These movies show up in “To organize” with their destination, and “Organize all” moves them all at once, always after a preview." },
+      { fr: "Réglages → Dossiers : nouvelle case « Dossier à trier », cochée d'office pour les dossiers au nom évident.", en: "Settings → Folders: new “To-sort folder” box, ticked automatically for folders with an obvious name." },
+    ],
+  },
+  {
     version: "1.2.1", date: "2026-12-01", items: [
       { fr: "Déplacer un film vers un autre espace du NAS est beaucoup plus rapide : le NAS fait la copie lui-même quand il le peut, au lieu de tout faire passer par ton PC.", en: "Moving a movie to another area of your NAS is much faster: the NAS does the copy itself when it can, instead of sending everything through your PC." },
       { fr: "Pendant une copie, tu vois où elle en est (« 6,1 / 16 Go · environ 9 min ») et tu peux l'arrêter : la copie partielle est effacée, le film reste à sa place.", en: "During a copy you see how far along it is (“6.1 / 16 GB · about 9 min”) and you can stop it: the partial copy is deleted, the movie stays where it was." },

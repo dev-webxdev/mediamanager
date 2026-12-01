@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
-import { AppData, GenOptions, Kind, Library as LibraryFolder, LogEntry, MediaItem, MoveStatus, Progress, Settings, api, displayTitle, displayYear, formatSize, isCollected, isComplete, moveLine, needsReview } from "./api";
+import { AppData, GenOptions, InboxItem, Kind, Library as LibraryFolder, LogEntry, MediaItem, MoveStatus, Progress, Settings, api, displayTitle, displayYear, formatSize, isCollected, isComplete, moveLine, needsReview } from "./api";
 import { Filter, Layout, Library } from "./components/Library";
 import { Detail } from "./components/Detail";
 import { GenerateModal, LogModal, MatchModal, Modal, RenameModal } from "./components/Modals";
@@ -56,7 +56,9 @@ export default function App() {
   const [undoDel, setUndoDel] = useState<string | null>(null);
   const [trash, setTrash] = useState(0);
   const refreshTrash = useCallback(() => { api.trashInfo().then(setTrash).catch(() => {}); }, []);
-  const flowRef = useRef<("generate" | "rename" | "genre")[]>([]);
+  const flowRef = useRef<("generate" | "rename" | "genre" | "inbox")[]>([]);
+  /** « Compléter » sur un seul film : le parcours (générer, renommer, ranger) ne concerne que lui */
+  const flowScope = useRef<Set<string> | null>(null);
   const [query, setQuery] = useState("");
   /** accueil guidé du premier démarrage (null : pas encore décidé) */
   const [welcome, setWelcome] = useState<boolean | null>(null);
@@ -113,14 +115,23 @@ export default function App() {
   const [news, setNews] = useState<News | null>(null);
   const [toRename, setToRename] = useState<Set<string>>(new Set());
   const [toGenre, setToGenre] = useState<Set<string>>(new Set());
+  // films posés dans un dossier à trier (« a_trier »…), avec leur destination proposée
+  const [toInbox, setToInbox] = useState<Map<string, InboxItem>>(new Map());
+  const setInboxList = useCallback((l: InboxItem[]) => setToInbox(new Map(l.map((x) => [x.id, x]))), []);
+  // « À ranger » = rangement par genre + films des dossiers à trier
+  const toPlace = useMemo(() => new Set([...toGenre, ...toInbox.keys()]), [toGenre, toInbox]);
+  // proposition « Déplacer … vers … ? » ouverte ; films remis à plus tard (pas reproposés pendant la session)
+  const [inboxAsk, setInboxAsk] = useState<InboxItem[] | null>(null);
+  const later = useRef<Set<string>>(new Set());
   const [dupCount, setDupCount] = useState(0);
   const [dupKinds, setDupKinds] = useState<Kind[]>([]);
   const refreshRename = useCallback(() => {
     api.needsRename().then((ids) => setToRename(new Set(ids))).catch((e) => console.error("needs_rename", e));
     api.needsGenre().then((ids) => setToGenre(new Set(ids))).catch((e) => console.error("needs_genre", e));
+    api.needsInbox().then(setInboxList).catch((e) => console.error("needs_inbox", e));
     // les doublons comptent aussi dans le point rouge « Entretien »
     api.findDuplicates().then((g) => { setDupCount(g.length); setDupKinds(g.map((x) => x.kind)); }).catch((e) => console.error("find_duplicates", e));
-  }, []);
+  }, [setInboxList]);
   /** Après un renommage / rangement : les éléments traités quittent tout de suite « À renommer » / « À ranger »,
    *  puis tout est recalculé quand le NAS a fini de mettre à jour ses listes de fichiers. */
   /** « Mon lecteur » : prévenu une seule fois, 4 s après la dernière modification (plusieurs actions d'affilée = un seul appel). */
@@ -134,6 +145,7 @@ export default function App() {
     const gone = new Set(done);
     setToRename((s) => new Set([...s].filter((id) => !gone.has(id))));
     setToGenre((s) => new Set([...s].filter((id) => !gone.has(id))));
+    setToInbox((m) => new Map([...m].filter(([id]) => !gone.has(id))));
     setTimeout(refreshRename, 12000);
   }, [refreshRename, pingPlayer]);
   const [update, setUpdate] = useState<UpdateInfo | null>(null);
@@ -163,6 +175,24 @@ export default function App() {
     setTimeout(() => setFlash((f) => (f?.id === id ? null : f)), ok ? 3500 : 7000);
   }, []);
 
+  /** Après un scan : un film prêt (complet, bien nommé) resté dans un dossier à trier est proposé au rangement
+   *  (jamais pendant un parcours ou une fenêtre ouverte, jamais de nouveau après « Plus tard »). */
+  const quiet = useRef(true);
+  const proposeArrivals = async (fresh: MediaItem[]) => {
+    if (flowRef.current.length || !quiet.current) return;
+    try {
+      const [list, ren] = await Promise.all([api.needsInbox(), api.needsRename()]);
+      setInboxList(list);
+      const byId = new Map(fresh.map((i) => [i.id, i]));
+      const rn = new Set(ren);
+      const subs = !!settingsRef.current?.osApiKey;
+      const ask = list.filter((x) => { const i = byId.get(x.id); return i && !later.current.has(x.id) && !rn.has(x.id) && isComplete(i, subs); });
+      if (ask.length && !flowRef.current.length && quiet.current) setInboxAsk(ask);
+    } catch (e) { console.error("needs_inbox", e); }
+  };
+  const proposeRef = useRef(proposeArrivals);
+  proposeRef.current = proposeArrivals;
+
   /** Un fichier vient d'arriver (ou de partir) sur le NAS, appli ouverte : scan rapide automatique. */
   const autoPending = useRef(false);
   const autoCheck = async () => {
@@ -181,6 +211,7 @@ export default function App() {
       const after = await api.getState();
       setData(after);
       refreshRename();
+      proposeRef.current(after.items);
       const added = after.items.filter((i) => !before.has(i.id));
       const addedEps = after.items
         .filter((i) => i.kind === "tv" && before.has(i.id))
@@ -235,6 +266,7 @@ export default function App() {
         .map((i) => ({ title: displayTitle(i), n: i.episodes.filter((e) => !beforeEps.has(e.path.toLowerCase())).length }))
         .filter((x) => x.n > 0);
       refreshRename();
+      proposeRef.current(after.items);
       // analyses lourdes (TMDB + lecture de dossiers sur le NAS) : au plus toutes les 12 h ;
       // sinon les derniers résultats (déjà affichés) suffisent, la détection automatique fait le reste
       let lastIdeas = 0;
@@ -363,6 +395,8 @@ export default function App() {
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   busyRef.current = busy;
+  // aucune fenêtre ouverte : une proposition peut s'afficher sans rien interrompre
+  quiet.current = !(genIds || renameIds || genreIds || inboxAsk || moveId || matchItems || deleteIds || sagaMove || sagaDups || welcome);
   // raccourcis : Ctrl+F = rechercher, Échap = revenir à la bibliothèque depuis une tâche
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
@@ -425,8 +459,8 @@ export default function App() {
     incomplete: ofKind.filter((i) => !done(i)).length,
     rename: ofKind.filter((i) => toRename.has(i.id)).length,
     complete: ofKind.filter(done).length,
-    genre: ofKind.filter((i) => toGenre.has(i.id)).length,
-  }), [ofKind, done, toRename, toGenre]);
+    genre: ofKind.filter((i) => toPlace.has(i.id)).length,
+  }), [ofKind, done, toRename, toPlace]);
 
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -435,7 +469,7 @@ export default function App() {
       if (filter === "incomplete" && done(i)) return false;
       if (filter === "rename" && !toRename.has(i.id)) return false;
       if (filter === "complete" && !done(i)) return false;
-      if (filter === "genre" && !toGenre.has(i.id)) return false;
+      if (filter === "genre" && !toPlace.has(i.id)) return false;
       if (!q) return true;
       return [i.title, i.originalTitle, i.guessTitle, i.path, ...(i.genres ?? [])].some((x) => x?.toLowerCase().includes(q));
     });
@@ -447,14 +481,14 @@ export default function App() {
       added: (a, b) => (b.addedAt ?? 0) - (a.addedAt ?? 0) || displayTitle(a).localeCompare(displayTitle(b), "fr"),
     };
     return [...list].sort(by[sort]);
-  }, [ofKind, filter, query, sort, done, toRename, toGenre]);
+  }, [ofKind, filter, query, sort, done, toRename, toPlace]);
 
   const allTodo = useMemo(() => ({
     review: items.filter(needsReview).length,
     incomplete: items.filter((i) => !done(i)).length,
     rename: items.filter((i) => toRename.has(i.id)).length,
-    genre: items.filter((i) => toGenre.has(i.id)).length,
-  }), [items, done, toRename, toGenre]);
+    genre: items.filter((i) => toPlace.has(i.id)).length,
+  }), [items, done, toRename, toPlace]);
   const targets = useMemo(() => (selected.size ? [...selected] : visible.map((i) => i.id)), [selected, visible]);
   // Boutons proposés selon l'endroit où l'on est (filtre actif)
   type Action = "identify" | "confirm" | "rename" | "generate" | "undo" | "genre";
@@ -497,11 +531,11 @@ export default function App() {
   // dossiers de genre = premiers dossiers qui regroupent au moins 3 films ; le reste : « À ranger » / « Autres »
   const folderCount = useMemo(() => ofKind.reduce<Record<string, number>>((acc, i) => { const g = genreOf(i); if (g) acc[g] = (acc[g] ?? 0) + 1; return acc; }, {}), [ofKind, genreOf]);
   const groupOf = useCallback((i: MediaItem) => {
-    if (toGenre.has(i.id)) return "À ranger";
+    if (toPlace.has(i.id)) return "À ranger";
     const g = genreOf(i);
     return g && folderCount[g] >= 3 ? g : "Autres";
-  }, [toGenre, genreOf, folderCount]);
-  const attention = useCallback((i: MediaItem) => needsReview(i) || !done(i) || toRename.has(i.id) || toGenre.has(i.id), [done, toRename, toGenre]);
+  }, [toPlace, genreOf, folderCount]);
+  const attention = useCallback((i: MediaItem) => needsReview(i) || !done(i) || toRename.has(i.id) || toPlace.has(i.id), [done, toRename, toPlace]);
   // ---- style « Écran noir » : grande bannière et rangées d'affiches ----
   const byAdded = useMemo(() => [...items].sort((a, b) => (b.addedAt ?? 0) - (a.addedAt ?? 0)), [items]);
   const home = useMemo(() => {
@@ -565,7 +599,9 @@ export default function App() {
     const n = await api.scan(full);
     await api.analyzeQuality(false).catch(() => {});
     await api.fillGenres().catch(() => 0); // genres des films reconnus tout seuls (rangées, rangement, conseils)
-    setData(await api.getState());
+    const st = await api.getState();
+    setData(st);
+    proposeRef.current(st.items);
     return n;
   }, (n) => { refreshRename(); setLastScan(Date.now()); refreshIdeas(); return full ? t("Scan complet terminé : {n} élément(s)", { n }) : t("Scan terminé : {n} élément(s)", { n }); });
   const matchAgain = () => run(() => api.matchItems(targets), () => t("Identification terminée"));
@@ -604,17 +640,41 @@ export default function App() {
     const n = r.reduce((a, s) => a + showMissing(s), 0);
     return n ? t("{n} épisode(s) manquant(s) dans {s} série(s)", { n, s: r.filter((s) => s.gaps.length).length }) : t("Toutes tes séries sont complètes ✨");
   });
-  /** « Tout faire » : compléter, puis renommer, puis ranger par genre (aperçu à chaque étape). */
+  /** « Tout faire » : compléter, puis renommer, puis ranger par genre, puis sortir les films des
+   *  dossiers à trier (aperçu à chaque étape). « Compléter » sur un film : les mêmes étapes, pour lui seul. */
   const flowAll = useRef(false);
-  const idsFor = (f: Filter) => (flowAll.current ? items : ofKind).filter((i) => (f === "incomplete" ? i.tmdbId && !done(i) : f === "rename" ? toRename.has(i.id) : toGenre.has(i.id))).map((i) => i.id);
+  const flowItems = () => (flowAll.current ? items : ofKind).filter((i) => !flowScope.current || flowScope.current.has(i.id));
+  const idsFor = (f: Filter) => flowItems().filter((i) => (f === "incomplete" ? i.tmdbId && !done(i) : f === "rename" ? toRename.has(i.id) : toGenre.has(i.id))).map((i) => i.id);
   const nextStep = () => {
     const step = flowRef.current.shift();
+    if (!step) { flowScope.current = null; return; }
     if (step === "generate") { const ids = idsFor("incomplete"); if (ids.length) setGenIds(ids); else nextStep(); }
-    else if (step === "rename") { setRenameIds(idsFor("rename")); }
+    else if (step === "rename") {
+      // recalculé maintenant : la génération qui vient d'avoir lieu peut changer le nom attendu
+      const scope = new Set(flowItems().map((i) => i.id));
+      api.needsRename()
+        .then((all) => {
+          setToRename(new Set(all));
+          const ids = all.filter((id) => scope.has(id));
+          if (ids.length) setRenameIds(ids); else nextStepRef.current();
+        })
+        .catch(() => { const ids = idsFor("rename"); if (ids.length) setRenameIds(ids); else nextStepRef.current(); });
+    }
+    else if (step === "inbox") {
+      // film posé dans un dossier à trier : « Déplacer « … » vers films › Action ? » (sauf « Plus tard »)
+      const scope = new Set(flowItems().map((i) => i.id));
+      api.needsInbox()
+        .then((all) => {
+          setInboxList(all);
+          const ask = all.filter((x) => scope.has(x.id) && !later.current.has(x.id));
+          if (ask.length) setInboxAsk(ask); else nextStepRef.current();
+        })
+        .catch(() => nextStepRef.current());
+    }
     else if (step === "genre") {
       // recalculé maintenant : le renommage qui vient d'avoir lieu change ce qui reste à ranger
       // (sinon un film renommé à l'instant n'apparaissait qu'au « Tout faire » suivant)
-      const scope = new Set((flowAll.current ? items : ofKind).map((i) => i.id));
+      const scope = new Set(flowItems().map((i) => i.id));
       api.needsGenre()
         .then((all) => {
           setToGenre(new Set(all));
@@ -629,13 +689,23 @@ export default function App() {
   const goNextStep = useCallback(() => nextStepRef.current(), []);
   const doEverything = (all = false) => {
     flowAll.current = all;
+    flowScope.current = null;
     const c = all ? allTodo : counts;
     flowRef.current = [
       ...(c.incomplete ? ["generate" as const] : []),
       ...(c.rename ? ["rename" as const] : []),
       // après un renommage, un film peut avoir besoin d'être rangé : l'étape est vérifiée à ce moment-là
       ...(c.genre || c.rename ? ["genre" as const] : []),
+      // dernière étape, vérifiée à ce moment-là : films des dossiers à trier
+      "inbox" as const,
     ];
+    nextStep();
+  };
+  /** Nouveau film : générer, juste après renommer, juste après le déplacer à sa place (s'il est dans un dossier à trier). */
+  const completeFilm = (id: string) => {
+    flowAll.current = true;
+    flowScope.current = new Set([id]);
+    flowRef.current = ["generate", "rename", "inbox"];
     nextStep();
   };
 
@@ -665,7 +735,7 @@ export default function App() {
   const featuredKind = featuredOf(byAdded.filter((i) => i.kind === kind));
   const heroActions = (i: MediaItem | null) => i && (<>
     {i.tmdbId && !done(i)
-      ? <button className="btn w lg" onClick={() => setGenIds([i.id])}><IconSparkles />{t("Compléter")}</button>
+      ? <button className="btn w lg" onClick={() => completeFilm(i.id)}><IconSparkles />{t("Compléter")}</button>
       : <button className="btn w lg" onClick={() => open(i.id)}><IconCheck />{t("Tout est prêt")}</button>}
     <button className="btn grey lg" onClick={() => open(i.id)}><IconInfo />{t("Plus d'infos")}</button>
   </>);
@@ -727,7 +797,7 @@ export default function App() {
               onEmptyTrash={() => run(api.emptyTrash, (n) => { setUndoDel(null); refreshTrash(); checkDisk(); return t("Corbeille vidée : {size} libérés", { size: formatSize(n) }); })}
               ideas={{ replace: home.lowRes, missing: ideaCounts.missing, episodes: ideaCounts.episodes }}
               onTodo={(f) => {
-                const has = (k: Kind) => items.some((i) => i.kind === k && (f === "review" ? needsReview(i) : f === "incomplete" ? !done(i) : f === "rename" ? toRename.has(i.id) : toGenre.has(i.id)));
+                const has = (k: Kind) => items.some((i) => i.kind === k && (f === "review" ? needsReview(i) : f === "incomplete" ? !done(i) : f === "rename" ? toRename.has(i.id) : toPlace.has(i.id)));
                 setView(has("movie") ? "movie" : "tv"); setFilter(f); setSelected(new Set());
               }}
               onEverything={() => doEverything(true)}
@@ -761,7 +831,7 @@ export default function App() {
             <SagasPage sagas={sagas} busy={busy} onAnalyze={analyzeSagas} onMove={(saga, target) => setSagaDups({ saga, target })} />
           )}
           {view === "libraries" && (
-            <LibrariesPage libraries={data.libraries} notify={notify}
+            <LibrariesPage libraries={data.libraries} notify={notify} onInboxChange={refreshRename}
               setLibraries={setLibraries}
               onScan={() => { setView("movie"); scan(); }} />
           )}
@@ -782,6 +852,7 @@ export default function App() {
               dups={dupKinds.filter((k) => k === kind).length} onDups={() => setView("dups")}
               onFix={() => { const ids = new Set(targets); const l = items.filter((x) => ids.has(x.id)); if (l.length) setMatchItems(l); }}
               onConfirmAll={() => { const ids = new Set(targets); run(() => api.confirmMatch(items.filter((x) => ids.has(x.id) && x.tmdbId).map((x) => x.id)), (n) => t("{n} identification(s) validée(s)", { n })); }}
+              places={toInbox}
               onGenerate={() => setGenIds(targets)} onRename={() => setRenameIds(targets)} onGenre={() => setGenreIds(targets)}
               onUndo={undo} onOpen={open} onToggle={toggle} />
           )}
@@ -845,7 +916,7 @@ export default function App() {
             else setView(g);
           }} />
         )}
-        {moveBg && !(genreIds || (moveId && moveDir) || renameIds || sagaMove) && (
+        {moveBg && !(genreIds || (moveId && moveDir) || renameIds || sagaMove || inboxAsk) && (
           <div className="updpill">
             <span className="spin" />
             <span>{moveBg.phase === "waiting"
@@ -888,16 +959,42 @@ export default function App() {
         <MatchModal items={matchItems} onClose={() => setMatchItems(null)}
           onDone={(i, n) => { setMatchItems(null); setSelected(new Set()); notify(n > 1 ? t("{n} éléments identifiés : {title}", { n, title: displayTitle(i) }) : t("Identifié : {title}", { title: displayTitle(i) })); }} />
       )}
-      {genIds && <GenerateModal count={genIds.length} hasSubs={hasSubs} items={items.filter((i) => genIds.includes(i.id))} onClose={() => { setGenIds(null); flowRef.current = []; }} onRun={(o) => generate(genIds, o)} />}
+      {genIds && <GenerateModal count={genIds.length} hasSubs={hasSubs} items={items.filter((i) => genIds.includes(i.id))} onClose={() => { setGenIds(null); flowRef.current = []; flowScope.current = null; }} onRun={(o) => generate(genIds, o)} />}
       {deleteIds && (
         <DeleteModal list={items.filter((i) => deleteIds.includes(i.id))} notify={notify} onClose={() => setDeleteIds(null)}
           onDone={(undoLabel) => { pingPlayer(); if (undoLabel) setUndoDel(undoLabel); setDeleteIds(null); setDetailId(null); setSelected(new Set()); refreshRename(); setTimeout(refreshRename, 12000); checkDisk(); refreshTrash(); }} />
       )}
-      {genreIds && (
-        <RenameModal ids={genreIds} load={() => api.previewGenre(genreIds)} onNothing={(x) => setToGenre((s) => new Set([...s].filter((id) => !x.includes(id))))} title={t("Ranger par genre")} label={t("Rangement par genre")} confirm={t("Ranger {n} film(s)", { n: genreIds.length })}
-          onClose={() => { setGenreIds(null); flowRef.current = []; }}
+      {genreIds && (() => {
+        // films des dossiers à trier : vers leur bibliothèque ; les autres : dans le dossier de leur genre
+        const inb = genreIds.filter((id) => toInbox.has(id));
+        const gen = genreIds.filter((id) => !toInbox.has(id));
+        const load = () => Promise.all([gen.length ? api.previewGenre(gen) : [], inb.length ? api.previewInbox(inb) : []]).then(([a, b]) => [...a, ...b]);
+        return (
+        <RenameModal ids={genreIds} load={load} onNothing={(x) => { setToGenre((s) => new Set([...s].filter((id) => !x.includes(id)))); setToInbox((m) => new Map([...m].filter(([id]) => !x.includes(id)))); }}
+          title={inb.length ? t("Ranger les films") : t("Ranger par genre")} label={inb.length ? t("Rangement") : t("Rangement par genre")}
+          confirm={inb.length && !gen.length ? t("Déplacer les films") : t("Ranger {n} film(s)", { n: genreIds.length })}
+          onClose={() => { setGenreIds(null); flowRef.current = []; flowScope.current = null; }}
           onApplied={(m, ok, done) => { setGenreIds(null); setSelected(new Set()); notify(m, ok); api.canUndo().then(setCanUndo).catch(() => {}); afterMove(done); if (flowRef.current.length) setTimeout(goNextStep, 800); }} />
-      )}
+        );
+      })()}
+      {inboxAsk && (() => {
+        // 3e proposition : « Déplacer « Street Fighter (2026) » vers films › Action ? »
+        const one = inboxAsk.length === 1 ? inboxAsk[0] : null;
+        const it = one ? items.find((x) => x.id === one.id) : null;
+        const ids = inboxAsk.map((x) => x.id);
+        const title = one && it
+          ? t("Déplacer « {title} » vers {dest} ?", { title: `${displayTitle(it)}${displayYear(it) ? ` (${displayYear(it)})` : ""}`, dest: one.label })
+          : t("Ranger {n} film(s) du dossier à trier ?", { n: inboxAsk.length });
+        return (
+          <RenameModal key={ids.join(",")} ids={ids} load={() => api.previewInbox(ids)} title={title} label={t("Rangement du dossier à trier")}
+            confirm={one ? t("Déplacer") : t("Déplacer les films")} cancel={t("Plus tard")}
+            onNothing={(x) => setToInbox((m) => new Map([...m].filter(([id]) => !x.includes(id))))}
+            // « Plus tard » : le film reste dans « À ranger », mais n'est plus proposé pendant cette session
+            onClose={() => { ids.forEach((id) => later.current.add(id)); setInboxAsk(null); flowRef.current = []; flowScope.current = null; }}
+            onBackground={() => { setInboxAsk(null); flowRef.current = []; flowScope.current = null; }}
+            onApplied={(m, ok, done) => { setInboxAsk(null); setSelected(new Set()); notify(m, ok); api.canUndo().then(setCanUndo).catch(() => {}); afterMove(done); if (flowRef.current.length) setTimeout(goNextStep, 800); else flowScope.current = null; }} />
+        );
+      })()}
       {moveId && !moveDir && (() => {
         const it = items.find((x) => x.id === moveId);
         return it ? <MoveModal id={moveId} title={displayTitle(it)} libraryRoot={data.libraries.find((l) => l.id === it.libraryId)?.path ?? null}
@@ -910,7 +1007,7 @@ export default function App() {
           onApplied={(m, ok, done) => { setMoveId((cur) => (cur === moveId ? null : cur)); setMoveDir((cur) => (cur === moveDir ? null : cur)); notify(m, ok); api.canUndo().then(setCanUndo).catch(() => {}); afterMove(done); }} />
       )}
       {renameIds && (
-        <RenameModal ids={renameIds} onNothing={(x) => setToRename((s) => new Set([...s].filter((id) => !x.includes(id))))} onClose={() => { setRenameIds(null); flowRef.current = []; }}
+        <RenameModal ids={renameIds} onNothing={(x) => setToRename((s) => new Set([...s].filter((id) => !x.includes(id))))} onClose={() => { setRenameIds(null); flowRef.current = []; flowScope.current = null; }}
           onApplied={(m, ok, done) => { setRenameIds(null); setSelected(new Set()); notify(m, ok); api.canUndo().then(setCanUndo).catch(() => {}); afterMove(done); if (flowRef.current.length) setTimeout(goNextStep, 800); }} />
       )}
       {sagaDups && (

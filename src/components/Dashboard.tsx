@@ -73,7 +73,7 @@ export function Dashboard({ items, roots, todo, ideas, disk, lastScan, busy, tra
             {todo.review > 0 && <button className="todo-step" onClick={() => onTodo("review")}><i className="c-r"><IconAlert width={15} /></i><b>{todo.review}</b>{t("à vérifier")}</button>}
             {todo.incomplete > 0 && <button className="todo-step" onClick={() => onTodo("incomplete")}><i className="c-v"><IconSparkles width={15} /></i><b>{todo.incomplete}</b>{t("à compléter")}</button>}
             {todo.rename > 0 && <button className="todo-step" onClick={() => onTodo("rename")}><i className="c-p"><IconRename width={15} /></i><b>{todo.rename}</b>{t("à renommer")}</button>}
-            {todo.genre > 0 && <button className="todo-step" onClick={() => onTodo("genre")}><i className="c-y"><IconFolder width={15} /></i><b>{todo.genre}</b>{t("à ranger par genre")}</button>}
+            {todo.genre > 0 && <button className="todo-step" onClick={() => onTodo("genre")}><i className="c-y"><IconFolder width={15} /></i><b>{todo.genre}</b>{t("à ranger")}</button>}
           </div>
           {todo.incomplete + todo.rename + todo.genre > 0 && <button className="btn primary lg todo-go" onClick={onEverything} disabled={busy}><IconCheck />{t("Tout faire")}</button>}
         </div>

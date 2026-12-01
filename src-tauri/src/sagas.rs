@@ -384,7 +384,7 @@ mod tests {
         for f in ["Spider-Man (2002).mkv", "Spider-Man 2 (2004).mkv", "Spider-Man - Homecoming (2017).mkv", "Spider-Man - No Way Home (2021).mkv"] {
             fs::write(root.join("Action/Spider-man").join(f), b"x").unwrap();
         }
-        let lib = Library { id: "l".into(), path: root.to_string_lossy().into(), kind: Kind::Movie };
+        let lib = Library { id: "l".into(), path: root.to_string_lossy().into(), kind: Kind::Movie, inbox: None };
         let mut items = scan_library(&lib, &HashMap::new());
         for it in items.iter_mut() {
             it.tmdb_id = Some(1);
@@ -416,7 +416,7 @@ mod tests {
         fs::create_dir_all(root.join("Le Monde de Nemo")).unwrap();
         fs::write(root.join("Famille/Le Monde de Nemo/Le Monde de Nemo (2003).mkv"), b"x").unwrap();
         fs::write(root.join("Aventure/Le Monde de Nemo/Le Monde de Dory (2016).mkv"), b"x").unwrap();
-        let lib = Library { id: "l".into(), path: root.to_string_lossy().into(), kind: Kind::Movie };
+        let lib = Library { id: "l".into(), path: root.to_string_lossy().into(), kind: Kind::Movie, inbox: None };
         let mut items = scan_library(&lib, &HashMap::new());
         for it in items.iter_mut() {
             it.tmdb_id = Some(1);
@@ -462,7 +462,7 @@ mod tests {
         fs::write(root.join("Action/Le Transporteur/Le Transporteur 2 (2005).mkv"), b"x").unwrap();
         fs::write(root.join("Action/Le Transporteur/Bonus (2010).mkv"), b"x").unwrap();
 
-        let lib = Library { id: "l".into(), path: root.to_string_lossy().into(), kind: Kind::Movie };
+        let lib = Library { id: "l".into(), path: root.to_string_lossy().into(), kind: Kind::Movie, inbox: None };
         let mut items = scan_library(&lib, &HashMap::new());
         for it in items.iter_mut() {
             it.tmdb_id = Some(1);
