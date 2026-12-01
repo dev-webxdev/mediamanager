@@ -9,6 +9,15 @@ export interface Release { version: string; label?: Change; date: string; items:
 
 export const CHANGELOG: Release[] = [
   {
+    version: "1.2.1", date: "2026-12-01", items: [
+      { fr: "Déplacer un film vers un autre espace du NAS est beaucoup plus rapide : le NAS fait la copie lui-même quand il le peut, au lieu de tout faire passer par ton PC.", en: "Moving a movie to another area of your NAS is much faster: the NAS does the copy itself when it can, instead of sending everything through your PC." },
+      { fr: "Pendant une copie, tu vois où elle en est (« 6,1 / 16 Go · environ 9 min ») et tu peux l'arrêter : la copie partielle est effacée, le film reste à sa place.", en: "During a copy you see how far along it is (“6.1 / 16 GB · about 9 min”) and you can stop it: the partial copy is deleted, the movie stays where it was." },
+      { fr: "Tu peux fermer la fenêtre du déplacement : il continue en arrière-plan et l'appli te prévient à la fin. Fermer l'appli pendant une copie te demande maintenant d'attendre ou d'arrêter.", en: "You can close the move window: the move keeps going in the background and the app tells you when it is done. Closing the app during a copy now asks you to wait or stop." },
+      { fr: "Plus jamais de film tronqué : une copie coupée net n'a jamais le nom du film et elle est effacée au démarrage suivant. Elle n'est plus prise pour un doublon.", en: "No more truncated movies: an interrupted copy never has the movie's name and it is deleted on the next start. It is no longer taken for a duplicate." },
+      { fr: "L'aperçu prévient quand un déplacement demande une copie complète, et « En attente de… » n'apparaît plus que si une autre tâche est vraiment en cours (avec son nom).", en: "The preview tells you when a move needs a full copy, and “Waiting for…” only shows when another task is really running (with its name)." },
+    ],
+  },
+  {
     version: "1.2.0", date: "2026-11-30", items: [
       { fr: "« Signaler un problème » marche de nouveau : ton message arrive directement, sans passer par GitHub.", en: "“Report a problem” works again: your message arrives directly, without going through GitHub." },
     ],

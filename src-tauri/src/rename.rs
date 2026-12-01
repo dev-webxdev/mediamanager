@@ -2,6 +2,7 @@
 use crate::models::{Kind, MediaItem, Settings};
 use crate::parse::sanitize;
 use crate::scanner::{after_stem, dir_files, is_alone, same_path, stem_of};
+use crate::util::{MoveCtl, Moved};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -369,6 +370,11 @@ fn plan_tv_inner(item: &MediaItem, root: &Path, st: &Settings) -> Option<Plan> {
 
 /// Déplace/renomme sans JAMAIS écraser : refuse si la cible existe déjà (Windows remplacerait le fichier).
 fn do_move(from: &Path, to: &Path) -> std::io::Result<()> {
+    do_move_ctl(from, to, &MoveCtl::default()).map(|_| ())
+}
+
+/// `do_move` avec suivi de la copie (autre disque ou partage) et arrêt possible.
+fn do_move_ctl(from: &Path, to: &Path, ctl: &MoveCtl) -> std::io::Result<Moved> {
     if !from.exists() {
         return Err(std::io::Error::new(std::io::ErrorKind::NotFound, tr!("fichier source introuvable", "source file not found")));
     }
@@ -383,7 +389,7 @@ fn do_move(from: &Path, to: &Path) -> std::io::Result<()> {
             let _ = std::fs::rename(&tmp, from); // on remet le nom d'origine
             return Err(e);
         }
-        return Ok(());
+        return Ok(Moved::Renamed);
     }
     if to.exists() {
         return Err(std::io::Error::new(std::io::ErrorKind::AlreadyExists, tr!("la destination existe déjà (rien n'a été écrasé)", "the destination already exists (nothing was overwritten)")));
@@ -392,7 +398,7 @@ fn do_move(from: &Path, to: &Path) -> std::io::Result<()> {
         std::fs::create_dir_all(p)?;
     }
     // vers un autre disque ou partage : copie vérifiée puis effacement de la source
-    crate::util::move_path(from, to)
+    crate::util::move_path_ctl(from, to, ctl)
 }
 
 /// Supprime un dossier s'il est vide (Thumbs.db / desktop.ini seuls ne comptent pas comme contenu).
@@ -431,7 +437,15 @@ fn missing_dirs(to: &Path) -> Vec<String> {
 }
 
 /// Exécute les plans. Renvoie les déplacements faits (pour annuler) et les erreurs.
+#[cfg(test)]
 pub fn apply(plans: &[Plan]) -> (Vec<(String, String)>, Vec<String>, Vec<String>) {
+    apply_ctl(plans, &MoveCtl::default(), &|_| {})
+}
+
+/// `apply` avec suivi des copies et arrêt possible (`ctl.cancel`). `on_plan` est appelé avant chaque
+/// plan (titre montré pendant la copie). Arrêt demandé : la copie en cours est effacée, ce qui avait
+/// déjà bougé dans ce plan revient à sa place, et les plans suivants ne sont pas faits.
+pub fn apply_ctl(plans: &[Plan], ctl: &MoveCtl, on_plan: &dyn Fn(&Plan)) -> (Vec<(String, String)>, Vec<String>, Vec<String>) {
     let mut done = vec![];
     let mut errors = vec![];
     let mut ok_items = vec![];
@@ -449,16 +463,33 @@ pub fn apply(plans: &[Plan]) -> (Vec<(String, String)>, Vec<String>, Vec<String>
             continue;
         }
         claimed.extend(targets);
+        if ctl.cancelled() {
+            errors.push(tr!("{} : pas déplacé (déplacement arrêté)", "{}: not moved (move stopped)", plan.title));
+            continue;
+        }
+        on_plan(plan);
         let mut failed = false;
         let mut plan_done: Vec<(String, String)> = vec![];
+        // un film déjà copié en entier : la suite du plan (sous-titres, NFO…) se termine même si
+        // l'arrêt est demandé, plutôt que de tout recopier en sens inverse
+        let mut committed = false;
         for op in &plan.ops {
             match op {
                 Op::Move { from, to } => {
                     let created = missing_dirs(Path::new(to));
-                    if let Err(e) = do_move(Path::new(from), Path::new(to)) {
-                        errors.push(format!("{} : {} → {} : {e}", plan.title, from, to));
-                        failed = true;
-                        break;
+                    let op_ctl = if committed { ctl.without_cancel() } else { *ctl };
+                    match do_move_ctl(Path::new(from), Path::new(to), &op_ctl) {
+                        Ok(Moved::Copied) => committed = true,
+                        Ok(Moved::Renamed) => {}
+                        Err(e) => {
+                            if crate::util::is_cancelled(&e) {
+                                errors.push(tr!("{} : déplacement arrêté, rien n'a changé", "{}: move stopped, nothing changed", plan.title));
+                            } else {
+                                errors.push(format!("{} : {} → {} : {e}", plan.title, from, to));
+                            }
+                            failed = true;
+                            break;
+                        }
                     }
                     // dossiers créés notés AVANT le déplacement : à l'annulation, le fichier revient d'abord
                     plan_done.extend(created.into_iter().map(|d| (d.clone(), d)));
@@ -500,7 +531,13 @@ fn rollback(moves: &[(String, String)], title: &str, errors: &mut Vec<String>) -
 
 /// Annule une liste de déplacements (dans l'ordre inverse).
 /// Renvoie : déplacements inversés, erreurs, et déplacements NON annulés (à garder dans le journal).
+#[cfg(test)]
 pub fn undo(moves: &[(String, String)]) -> (Vec<(String, String)>, Vec<String>, Vec<(String, String)>) {
+    undo_ctl(moves, &MoveCtl::default())
+}
+
+/// `undo` avec suivi des copies et arrêt possible : ce qui n'est pas remis reste dans l'historique.
+pub fn undo_ctl(moves: &[(String, String)], ctl: &MoveCtl) -> (Vec<(String, String)>, Vec<String>, Vec<(String, String)>) {
     let mut done = vec![];
     let mut errors = vec![];
     let mut remaining = vec![];
@@ -515,7 +552,7 @@ pub fn undo(moves: &[(String, String)]) -> (Vec<(String, String)>, Vec<String>, 
             }
             continue;
         }
-        match do_move(Path::new(to), Path::new(from)) {
+        match do_move_ctl(Path::new(to), Path::new(from), ctl) {
             Ok(_) => done.push((to.clone(), from.clone())),
             Err(e) => {
                 errors.push(format!("{to} → {from} : {e}"));
@@ -845,6 +882,36 @@ mod tests {
         };
         let plan = plan_tv(&item, &root, &Settings::default()).unwrap();
         assert!(!plan.ops.iter().any(|o| matches!(o, Op::Move { from, .. } if same_path(Path::new(from), &root))), "{plan:#?}");
+        let _ = std::fs::remove_dir_all(&root);
+    }
+}
+
+#[cfg(test)]
+mod cancel_tests {
+    use super::*;
+
+    /// Arrêt demandé : les plans pas encore commencés ne sont pas faits, rien ne bouge.
+    #[test]
+    fn stopped_move_does_nothing_more() {
+        let root = std::env::temp_dir().join(format!("mm-rn-cancel-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("Drame")).unwrap();
+        std::fs::write(root.join("a.mkv"), b"a").unwrap();
+        let mv = |f: &str, t: &str| Op::Move { from: root.join(f).to_string_lossy().into(), to: root.join(t).to_string_lossy().into() };
+        let plan = Plan { item_id: "a".into(), title: "A".into(), kind: Kind::Movie, changes: vec![], ops: vec![mv("a.mkv", "Drame/a.mkv")], conflict: None, new_item_path: None, warnings: vec![] };
+        let cancel = std::sync::atomic::AtomicBool::new(true);
+        let ctl = MoveCtl { cancel: Some(&cancel), progress: None };
+        let (done, errors, ok) = apply_ctl(std::slice::from_ref(&plan), &ctl, &|_| {});
+        assert!(done.is_empty() && ok.is_empty());
+        assert_eq!(errors.len(), 1);
+        assert!(root.join("a.mkv").exists());
+        // sans arrêt : même disque, simple renommage
+        let titles = std::sync::Mutex::new(vec![]);
+        let (done, errors, ok) = apply_ctl(&[plan], &MoveCtl::default(), &|p| titles.lock().unwrap().push(p.title.clone()));
+        assert!(errors.is_empty(), "{errors:?}");
+        assert_eq!((done.len(), ok.len()), (1, 1));
+        assert_eq!(*titles.lock().unwrap(), vec!["A".to_string()]);
+        assert!(root.join("Drame").join("a.mkv").exists());
         let _ = std::fs::remove_dir_all(&root);
     }
 }

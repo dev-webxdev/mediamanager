@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
-import { AppData, GenOptions, Kind, Library as LibraryFolder, LogEntry, MediaItem, Progress, Settings, api, displayTitle, displayYear, formatSize, isCollected, isComplete, needsReview } from "./api";
+import { AppData, GenOptions, Kind, Library as LibraryFolder, LogEntry, MediaItem, MoveStatus, Progress, Settings, api, displayTitle, displayYear, formatSize, isCollected, isComplete, moveLine, needsReview } from "./api";
 import { Filter, Layout, Library } from "./components/Library";
 import { Detail } from "./components/Detail";
-import { GenerateModal, LogModal, MatchModal, RenameModal } from "./components/Modals";
+import { GenerateModal, LogModal, MatchModal, Modal, RenameModal } from "./components/Modals";
 import { MoveModal } from "./components/MoveModal";
 import { LibrariesPage, SettingsPage } from "./components/Pages";
 import { SagasPage, sagaLoader } from "./components/Sagas";
@@ -85,6 +85,11 @@ export default function App() {
   }, []);
   const lastErr = useRef<{ msg: string; at: number }>({ msg: "", at: 0 });
   const [progress, setProgress] = useState<Progress | null>(null);
+  // déplacement qui copie (autre espace du NAS) : suivi même fenêtre fermée ; fermeture de l'appli demandée pendant ce temps
+  const [moveBg, setMoveBg] = useState<MoveStatus | null>(null);
+  const moveStart = useRef<number | null>(null);
+  const [closeAsk, setCloseAsk] = useState<MoveStatus | null>(null);
+  const [closing, setClosing] = useState(false);
   // compteur (et non simple oui/non) : plusieurs tâches peuvent être en file
   const [busyCount, setBusyCount] = useState(0);
   const busy = busyCount > 0;
@@ -330,6 +335,13 @@ export default function App() {
       listen<MediaItem>("item-updated", (e) =>
         setData((d) => (d ? { ...d, items: d.items.map((i) => (i.id === e.payload.id ? e.payload : i)) } : d))),
       listen<Progress>("progress", (e) => setProgress(e.payload.done ? null : e.payload)),
+      listen<MoveStatus>("move-progress", (e) => {
+        const s = e.payload;
+        if (s.phase === "copying" && (moveStart.current === null || s.done === 0)) moveStart.current = Date.now();
+        if (s.phase === "done") { moveStart.current = null; setCloseAsk(null); }
+        setMoveBg(s.phase === "done" || s.phase === "started" ? null : s);
+      }),
+      listen<MoveStatus>("close-blocked", (e) => setCloseAsk(e.payload)),
       listen("library-changed", () => { autoCheckRef.current(); }),
       listen<LogEntry>("log", (e) => {
         setLogs((l) => [...l.slice(-499), { ...e.payload, time: Date.now() }]);
@@ -833,6 +845,15 @@ export default function App() {
             else setView(g);
           }} />
         )}
+        {moveBg && !(genreIds || (moveId && moveDir) || renameIds || sagaMove) && (
+          <div className="updpill">
+            <span className="spin" />
+            <span>{moveBg.phase === "waiting"
+              ? t("« {title} » : en attente de la fin de : {task}…", { title: moveBg.file, task: moveBg.waitingFor || t("une autre tâche") })
+              : t("« {title} » : copie {line}", { title: moveBg.file, line: moveLine(moveBg, moveStart.current) })}</span>
+            {moveBg.phase === "copying" && <button className="btn sm" onClick={() => api.cancelMove().catch(() => {})}>{t("Arrêter")}</button>}
+          </div>
+        )}
         {progress && <ProgressToast progress={progress} />}
         {flash && (
           <div className={"flash " + (flash.ok ? "ok" : "err")} onClick={() => setFlash(null)}>
@@ -885,7 +906,8 @@ export default function App() {
       {moveId && moveDir && (
         <RenameModal key={moveDir} load={() => api.previewMove(moveId, moveDir).then((p) => [p])} title={t("Aperçu du déplacement")} confirm={t("Déplacer")} label={t("Déplacement")}
           onClose={() => setMoveDir(null)}
-          onApplied={(m, ok, done) => { setMoveId(null); setMoveDir(null); notify(m, ok); api.canUndo().then(setCanUndo).catch(() => {}); afterMove(done); }} />
+          onBackground={() => { setMoveId(null); setMoveDir(null); }}
+          onApplied={(m, ok, done) => { setMoveId((cur) => (cur === moveId ? null : cur)); setMoveDir((cur) => (cur === moveDir ? null : cur)); notify(m, ok); api.canUndo().then(setCanUndo).catch(() => {}); afterMove(done); }} />
       )}
       {renameIds && (
         <RenameModal ids={renameIds} onNothing={(x) => setToRename((s) => new Set([...s].filter((id) => !x.includes(id))))} onClose={() => { setRenameIds(null); flowRef.current = []; }}
@@ -922,6 +944,24 @@ export default function App() {
             api.analyzeSagas().then(setSagas).catch(() => {});
           }}
         />
+      )}
+      {closeAsk && (
+        <Modal title={t("Un déplacement est en cours")} onClose={() => { if (!closing) setCloseAsk(null); }}
+          foot={<>
+            <button className="btn" disabled={closing} onClick={() => setCloseAsk(null)}>{t("Attendre")}</button>
+            <button className="btn danger" disabled={closing} onClick={() => { setClosing(true); api.stopAndClose().catch((e) => { setClosing(false); notify(String(e), false); }); }}>
+              {closing ? <span className="spin" /> : <IconX />}{t("Arrêter et fermer")}
+            </button>
+          </>}>
+          <p style={{ marginTop: 0 }}>
+            {(moveBg ?? closeAsk).phase === "copying" && (moveBg ?? closeAsk).total > 0
+              ? t("« {title} » est en train d'être copié ({line}).", { title: (moveBg ?? closeAsk).file, line: moveLine(moveBg ?? closeAsk, moveStart.current) })
+              : t("Des fichiers sont en train d'être déplacés.")}
+          </p>
+          <p style={{ color: "var(--muted)", marginBottom: 0 }}>
+            {closing ? t("Arrêt du déplacement et remise en ordre…") : t("Attendre : le déplacement continue, tu pourras fermer l'appli ensuite. Arrêter et fermer : la copie partielle est effacée, le film reste à sa place d'origine, puis l'appli se ferme.")}
+          </p>
+        </Modal>
       )}
       {showLog &&<LogModal logs={logs} onClose={() => setShowLog(false)} onClear={() => setLogs([])} />}
     </div>

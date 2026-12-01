@@ -89,6 +89,10 @@ fn list_dir(p: &Path, old: Option<&DirMemo>) -> Option<Listed> {
                     }
                     let is_dir = ft.is_dir() || (ft.is_symlink() && e.path().is_dir());
                     let name = e.file_name().to_string_lossy().to_string();
+                    // copie en cours (« Film.mkv.mm-part ») : ni film, ni fichier compagnon
+                    if !is_dir && crate::util::is_part_name(&name) {
+                        return None;
+                    }
                     let size = if is_dir {
                         0
                     } else {
@@ -231,6 +235,7 @@ pub fn dir_files(dir: &Path) -> Vec<String> {
             rd.filter_map(|e| e.ok())
                 .filter(|e| e.file_type().map(|t| t.is_file()).unwrap_or(false))
                 .map(|e| e.file_name().to_string_lossy().to_string())
+                .filter(|n| !crate::util::is_part_name(n))
                 .collect()
         })
         .unwrap_or_default();
@@ -1031,5 +1036,35 @@ mod trailer_tests {
         assert!(belongs_to("Film (2010)-trailer.mp4", "Film (2010)", &files));
         assert!(belongs_to("Film (2010).nfo", "Film (2010)", &files));
         assert!(!belongs_to("Film 2 (2012).mkv", "Film (2010)", &files));
+    }
+}
+
+#[cfg(test)]
+mod partial_copy_tests {
+    use crate::models::{Kind, Library};
+    use std::collections::HashMap;
+
+    /// Une copie en cours (« .mm-part », fichier ou dossier entier) n'est ni un film, ni un doublon,
+    /// ni un fichier compagnon.
+    #[test]
+    fn mm_part_is_never_listed() {
+        let root = std::env::temp_dir().join(format!("mm-scan-part-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("Drame").join("Quasimodo (1939)")).unwrap();
+        std::fs::create_dir_all(root.join("Drame").join("Autre (2001).mm-part")).unwrap();
+        std::fs::write(root.join("Drame").join("Quasimodo (1939)").join("Quasimodo (1939).mkv"), vec![0u8; 10]).unwrap();
+        // même film en cours de copie à côté (tronqué) : jamais vu comme un doublon
+        std::fs::write(root.join("Drame").join("Quasimodo (1939)").join("Quasimodo (1939).mkv.mm-part"), vec![0u8; 3]).unwrap();
+        std::fs::write(root.join("Drame").join("Autre (2001).mm-part").join("Autre (2001).mkv"), vec![0u8; 10]).unwrap();
+        let lib = Library { id: "l".into(), path: root.to_string_lossy().into(), kind: Kind::Movie };
+        let items = super::scan_library(&lib, &HashMap::new());
+        let paths: Vec<&str> = items.iter().map(|i| i.path.as_str()).collect();
+        assert_eq!(items.len(), 1, "{paths:?}");
+        assert!(paths[0].ends_with("Quasimodo (1939).mkv"));
+        assert!(crate::duplicates::find(&items).is_empty());
+        let files = super::dir_files(&root.join("Drame").join("Quasimodo (1939)"));
+        assert_eq!(files, vec!["Quasimodo (1939).mkv".to_string()]);
+        assert!(crate::rename::sidecars(&root.join("Drame").join("Quasimodo (1939)"), "Quasimodo (1939)").iter().all(|f| !f.ends_with(".mm-part")));
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

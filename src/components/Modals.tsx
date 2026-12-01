@@ -1,5 +1,6 @@
 import { ReactNode, useEffect, useRef, useState } from "react";
-import { GenOptions, Kind, LogEntry, MediaItem, Plan, SearchResult, api, displayTitle, displayYear, img, missingParts } from "../api";
+import { listen } from "@tauri-apps/api/event";
+import { GenOptions, Kind, LogEntry, MediaItem, MoveStatus, Plan, SearchResult, api, displayTitle, displayYear, img, missingParts, moveLine } from "../api";
 import { IconAlert, IconCheck, IconChevron, IconSearch, IconSparkles, IconStar, IconX } from "../icons";
 import { locale, t } from "../i18n";
 import { useEscape, useFocusTrap } from "../focusTrap";
@@ -155,7 +156,7 @@ export function GenerateModal({ count, onClose, onRun, hasSubs, items }: { count
 }
 
 /* ─────────── Renommage ─────────── */
-export function RenameModal({ ids, load, title = t("Aperçu du renommage"), confirm, label, onClose, onApplied, onNothing }: {
+export function RenameModal({ ids, load, title = t("Aperçu du renommage"), confirm, label, onClose, onApplied, onNothing, onBackground }: {
   ids?: string[];
   label?: string;
   load?: () => Promise<Plan[]>;
@@ -165,16 +166,26 @@ export function RenameModal({ ids, load, title = t("Aperçu du renommage"), conf
   onApplied: (msg: string, ok: boolean, doneIds: string[]) => void;
   /** éléments pour lesquels il n'y a finalement rien à faire (déjà en ordre) : ils quittent la liste */
   onNothing?: (ids: string[]) => void;
+  /** fenêtre fermée pendant le déplacement : il continue en arrière-plan (onApplied est appelé à la fin) */
+  onBackground?: () => void;
 }) {
   const [plans, setPlans] = useState<Plan[] | null>(null);
   const [skip, setSkip] = useState<Set<string>>(new Set());
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [slow, setSlow] = useState(false);
+  // vraie phase envoyée par l'appli (attente d'une autre tâche, copie entre deux espaces du NAS)
+  const [move, setMove] = useState<MoveStatus | null>(null);
+  const [stopping, setStopping] = useState(false);
+  const copyStart = useRef<number | null>(null);
+  const background = useRef(false);
   useEffect(() => {
-    if (!busy) { setSlow(false); return; }
-    const t = setTimeout(() => setSlow(true), 3000);
-    return () => clearTimeout(t);
+    if (!busy) { setMove(null); copyStart.current = null; return; }
+    const un = listen<MoveStatus>("move-progress", (e) => {
+      const s = e.payload;
+      if (s.phase === "copying" && (copyStart.current === null || s.done === 0)) copyStart.current = Date.now();
+      setMove(s.phase === "done" || s.phase === "started" ? null : s);
+    });
+    return () => { un.then((f) => f()).catch(() => {}); };
   }, [busy]);
 
   useEffect(() => {
@@ -190,23 +201,56 @@ export function RenameModal({ ids, load, title = t("Aperçu du renommage"), conf
   const apply = async () => {
     if (busy) return;
     setBusy(true);
+    setStopping(false);
     try {
       const r = await api.applyRename(chosen, label);
-      onApplied(r.errors.length ? t("{moved} traité(s), {errors} erreur(s) — voir le journal", { moved: r.moved, errors: r.errors.length }) : t("Terminé : {n} élément(s) déplacé(s)/renommé(s)", { n: r.moved }), r.errors.length === 0, chosen.map((p) => p.itemId));
-    } catch (e) { setError(String(e)); setBusy(false); }
+      const one = chosen.length === 1 ? chosen[0].title : null;
+      const msg = r.cancelled
+        ? (r.moved ? t("Déplacement arrêté : {n} élément(s) déjà déplacé(s), le reste n'a pas bougé", { n: r.moved }) : t("Déplacement arrêté : rien n'a changé"))
+        : r.errors.length ? t("{moved} traité(s), {errors} erreur(s) — voir le journal", { moved: r.moved, errors: r.errors.length })
+        : background.current && one ? t("« {title} » déplacé", { title: one })
+        : t("Terminé : {n} élément(s) déplacé(s)/renommé(s)", { n: r.moved });
+      onApplied(msg, r.cancelled ? true : r.errors.length === 0, chosen.map((p) => p.itemId));
+    } catch (e) {
+      if (background.current) onApplied(t("Déplacement impossible : {e}", { e: String(e) }), false, []);
+      else { setError(String(e)); setBusy(false); }
+    }
   };
+  // fermée pendant le déplacement : il continue, l'appli prévient à la fin
+  const close = () => {
+    if (!busy) { onClose(); return; }
+    background.current = true;
+    (onBackground ?? onClose)();
+  };
+  const stop = () => { setStopping(true); api.cancelMove().catch(() => {}); };
+  const pct = move && move.phase === "copying" && move.total > 0 ? Math.min(100, (move.done / move.total) * 100) : 0;
 
   return (
-    <Modal wide title={title} onClose={() => { if (!busy) onClose(); }}
+    <Modal wide title={title} onClose={close}
       foot={<>
-        <span style={{ color: "var(--faint)", fontSize: 12.5, marginRight: "auto" }}>{t("Les sous-titres, NFO et images suivent automatiquement. Annulable ensuite.")}</span>
-        <button className="btn" onClick={onClose} disabled={busy}>{t("Annuler")}</button>
+        <span style={{ color: "var(--faint)", fontSize: 12.5, marginRight: "auto" }}>
+          {busy && move ? t("Tu peux fermer cette fenêtre : le déplacement continue.") : t("Les sous-titres, NFO et images suivent automatiquement. Annulable ensuite.")}
+        </span>
+        {busy && move?.phase === "copying"
+          ? <button className="btn" onClick={stop} disabled={stopping}>{stopping ? <span className="spin" /> : <IconX />}{t("Arrêter le déplacement")}</button>
+          : <button className="btn" onClick={onClose} disabled={busy}>{t("Annuler")}</button>}
         <button className="btn primary" onClick={apply} disabled={busy || chosen.length === 0}>
           {busy ? <span className="spin" /> : <IconCheck />}{confirm ?? t("Renommer {n} élément(s)", { n: chosen.length })}
         </button>
       </>}>
       {error && <div className="error-box"><IconAlert width={16} />{error}</div>}
-      {slow && <div className="note info" style={{ marginBottom: 12 }}>{t("Une autre tâche de l'appli se termine d'abord (scan ou analyse en cours) : le déplacement se fait juste après, tu peux laisser cette fenêtre ouverte.")}</div>}
+      {busy && move?.phase === "waiting" && (
+        <div className="note info" style={{ marginBottom: 12 }}>
+          <span className="inline"><span className="spin" />{t("En attente de la fin de : {task}…", { task: move.waitingFor || t("une autre tâche") })}</span>
+          <div style={{ marginTop: 4, color: "var(--faint)" }}>{t("Le déplacement démarre juste après ; tu peux fermer cette fenêtre.")}</div>
+        </div>
+      )}
+      {busy && move?.phase === "copying" && (
+        <div className="note info" style={{ marginBottom: 12 }}>
+          <div>{stopping ? t("Arrêt du déplacement…") : t("Copie entre deux espaces du NAS : {line}", { line: moveLine(move, copyStart.current) })}</div>
+          <div className="bar"><i style={{ width: `${pct}%` }} /></div>
+        </div>
+      )}
       {!plans && !error && <div className="inline"><span className="spin" />{t("Calcul des nouveaux noms…")}</div>}
       {plans?.length === 0 && <p style={{ color: "var(--muted)" }}>{t("Tout est déjà correctement nommé (ou rien n'est identifié).")} 🎉</p>}
       {plans?.map((p) => (

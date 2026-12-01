@@ -122,7 +122,7 @@ async fn trailer_info(state: State<'_, AppState>, id: String) -> Res<TrailerInfo
 
 /// Lecteur de l'appli : autorise la page à lire CE fichier bande-annonce (et rien d'autre du disque),
 /// puis renvoie son chemin. `None` : pas de bande-annonce téléchargée pour cet élément.
-#[tauri::command]
+#[tauri::command(async)]
 fn allow_trailer(app: AppHandle, state: State<'_, AppState>, id: String) -> Res<Option<String>> {
     let item = state.get_items(&[id]).into_iter().next().ok_or_else(|| tr!("Élément introuvable", "Item not found"))?;
     let Some(path) = extra::item_trailer(&item) else { return Ok(None) };
@@ -436,7 +436,7 @@ async fn add_library(app: AppHandle, state: State<'_, AppState>, path: String, k
 #[tauri::command]
 async fn remove_library(app: AppHandle, state: State<'_, AppState>, id: String) -> Res<Vec<Library>> {
     // attend la fin d'un scan en cours (sinon il remettrait les éléments de cette bibliothèque)
-    let _busy = state.wait_busy(|| log(&app, "info", tr!("En attente de la fin de la tâche en cours…", "Waiting for the current task to finish…"))).await;
+    let _busy = state.wait_busy(tr!("retrait d'une bibliothèque", "removing a library"), |h| log(&app, "info", tr!("En attente de la fin de : {h}…", "Waiting for this to finish: {h}…"))).await;
     let libs = {
         let mut d = state.data.locked();
         d.libraries.retain(|l| l.id != id);
@@ -481,7 +481,7 @@ fn reattach_lost_trailers(app: &AppHandle, root: &Path, items: &mut [MediaItem])
 
 #[tauri::command]
 async fn scan(app: AppHandle, state: State<'_, AppState>, full: Option<bool>) -> Res<usize> {
-    let _busy = state.wait_busy(|| log(&app, "info", tr!("En attente de la fin de la tâche en cours…", "Waiting for the current task to finish…"))).await;
+    let _busy = state.wait_busy(tr!("scan", "scan"), |h| log(&app, "info", tr!("En attente de la fin de : {h}…", "Waiting for this to finish: {h}…"))).await;
     let a = app.clone();
     let full = full.unwrap_or(true);
     let count = tauri::async_runtime::spawn_blocking(move || {
@@ -655,7 +655,7 @@ async fn match_inner(app: &AppHandle, state: &AppState, ids: Vec<String>) -> Res
 
 #[tauri::command]
 async fn match_items(app: AppHandle, state: State<'_, AppState>, ids: Vec<String>) -> Res<()> {
-    let _busy = state.wait_busy(|| log(&app, "info", tr!("En attente de la fin de la tâche en cours…", "Waiting for the current task to finish…"))).await;
+    let _busy = state.wait_busy(tr!("identification", "identification"), |h| log(&app, "info", tr!("En attente de la fin de : {h}…", "Waiting for this to finish: {h}…"))).await;
     match_inner(&app, &state, ids).await
 }
 
@@ -798,7 +798,7 @@ mod ref_tests {
 #[tauri::command]
 async fn set_match(app: AppHandle, state: State<'_, AppState>, item_ids: Vec<String>, tmdb_id: u64, kind: Option<Kind>) -> Res<MediaItem> {
     // attend un scan/une génération en cours, sinon ils écraseraient cette correction en se terminant
-    let _busy = state.wait_busy(|| log(&app, "info", tr!("Correction enregistrée dès la fin de la tâche en cours…", "Correction will be saved once the current task finishes…"))).await;
+    let _busy = state.wait_busy(tr!("identification", "identification"), |h| log(&app, "info", tr!("En attente de la fin de : {h}…", "Waiting for this to finish: {h}…"))).await;
     let st = state.settings();
     let tmdb = Tmdb::new(tmdb::http_client(), &st.tmdb_token).map_err(err)?;
     let items = state.get_items(&item_ids);
@@ -847,7 +847,7 @@ fn apply_match(item: &mut MediaItem, d: &serde_json::Value, tmdb_id: u64, eff: K
 /// « Audio en français » : langue audio indiquée à la main (fichiers sans langue), ou None pour retirer.
 #[tauri::command]
 async fn set_audio_lang(app: AppHandle, state: State<'_, AppState>, ids: Vec<String>, lang: Option<String>) -> Res<()> {
-    let _busy = state.wait_busy(|| log(&app, "info", tr!("En attente de la fin de la tâche en cours…", "Waiting for the current task to finish…"))).await;
+    let _busy = state.wait_busy(tr!("langue audio", "audio language"), |h| log(&app, "info", tr!("En attente de la fin de : {h}…", "Waiting for this to finish: {h}…"))).await;
     for mut item in state.get_items(&ids) {
         item.audio_override = lang.clone().filter(|l| !l.is_empty());
         if let Some(root) = state.library_root(&item.library_id) {
@@ -874,7 +874,7 @@ fn nfo_ctx(app: &AppHandle, state: &AppState) -> Res<generate::Ctx> {
 /// Modifie les infos d'un film ou d'une série (None = revenir aux infos TMDB), puis réécrit sa fiche NFO.
 #[tauri::command]
 async fn save_edits(app: AppHandle, state: State<'_, AppState>, id: String, edits: Option<models::Edits>) -> Res<MediaItem> {
-    let _busy = state.wait_busy(|| log(&app, "info", tr!("En attente de la fin de la tâche en cours…", "Waiting for the current task to finish…"))).await;
+    let _busy = state.wait_busy(tr!("enregistrement de la fiche", "saving details"), |h| log(&app, "info", tr!("En attente de la fin de : {h}…", "Waiting for this to finish: {h}…"))).await;
     let mut item = state.get_items(&[id]).into_iter().next().ok_or_else(|| tr!("Élément introuvable", "Item not found"))?;
     item.edits = edits.filter(|e| *e != models::Edits::default());
     let root = state.library_root(&item.library_id).unwrap_or_default();
@@ -911,7 +911,7 @@ async fn set_image(app: AppHandle, state: State<'_, AppState>, id: String, kind:
         return Err(tr!("Type d'image inconnu", "Unknown image type"));
     }
     // attend une génération/un scan en cours : en se terminant ils remettraient l'ancienne image
-    let _busy = state.wait_busy(|| log(&app, "info", tr!("En attente de la fin de la tâche en cours…", "Waiting for the current task to finish…"))).await;
+    let _busy = state.wait_busy(tr!("images", "images"), |h| log(&app, "info", tr!("En attente de la fin de : {h}…", "Waiting for this to finish: {h}…"))).await;
     let mut item = state.get_items(&[id]).into_iter().next().ok_or_else(|| tr!("Élément introuvable", "Item not found"))?;
     let root = state.library_root(&item.library_id).ok_or_else(|| tr!("Bibliothèque introuvable", "Library not found"))?;
     let bytes = tmdb::http_client().get(custom::full_url(&value)).send().await.map_err(err)?.error_for_status().map_err(err)?.bytes().await.map_err(err)?;
@@ -948,7 +948,7 @@ async fn set_image(app: AppHandle, state: State<'_, AppState>, id: String, kind:
 /// « C'est bon » : confirme les identifications automatiques choisies (elles quittent « À vérifier »).
 #[tauri::command]
 async fn confirm_match(app: AppHandle, state: State<'_, AppState>, ids: Vec<String>) -> Res<usize> {
-    let _busy = state.wait_busy(|| log(&app, "info", tr!("En attente de la fin de la tâche en cours…", "Waiting for the current task to finish…"))).await;
+    let _busy = state.wait_busy(tr!("identification", "identification"), |h| log(&app, "info", tr!("En attente de la fin de : {h}…", "Waiting for this to finish: {h}…"))).await;
     let mut n = 0;
     for mut item in state.get_items(&ids).into_iter().filter(|i| i.tmdb_id.is_some()) {
         item.confidence = 1.0;
@@ -962,7 +962,7 @@ async fn confirm_match(app: AppHandle, state: State<'_, AppState>, ids: Vec<Stri
 
 #[tauri::command]
 async fn unmatch(app: AppHandle, state: State<'_, AppState>, ids: Vec<String>) -> Res<()> {
-    let _busy = state.wait_busy(|| log(&app, "info", tr!("En attente de la fin de la tâche en cours…", "Waiting for the current task to finish…"))).await;
+    let _busy = state.wait_busy(tr!("identification", "identification"), |h| log(&app, "info", tr!("En attente de la fin de : {h}…", "Waiting for this to finish: {h}…"))).await;
     for mut item in state.get_items(&ids) {
         reset_identity(&mut item);
         item.tmdb_id = None;
@@ -997,7 +997,7 @@ async fn gen_task(ctx: &generate::Ctx, mut item: MediaItem, root: PathBuf) -> (M
 
 #[tauri::command]
 async fn generate(app: AppHandle, state: State<'_, AppState>, ids: Vec<String>, options: GenOptions, rewrite: Option<bool>) -> Res<GenSummary> {
-    let _busy = state.wait_busy(|| log(&app, "info", tr!("En attente de la fin de la tâche en cours…", "Waiting for the current task to finish…"))).await;
+    let _busy = state.wait_busy(tr!("génération (NFO, images, sous-titres)", "generation (NFO, images, subtitles)"), |h| log(&app, "info", tr!("En attente de la fin de : {h}…", "Waiting for this to finish: {h}…"))).await;
     let mut settings = state.settings();
     // « réécrire » : les fichiers choisis sont refaits même s'ils existent (ex : ajouter les notes IMDb aux NFO)
     if rewrite == Some(true) {
@@ -1274,7 +1274,7 @@ fn delete_item_files(item: &MediaItem, root: &Path, others: &[PathBuf]) -> Resul
 /// Supprime définitivement des films / séries choisis par l'utilisateur (avec confirmation dans l'appli).
 #[tauri::command]
 async fn delete_items(app: AppHandle, state: State<'_, AppState>, ids: Vec<String>, permanent: Option<bool>) -> Res<DeleteResult> {
-    let _busy = state.wait_busy(|| log(&app, "info", tr!("En attente de la fin de la tâche en cours…", "Waiting for the current task to finish…"))).await;
+    let _busy = state.wait_busy(tr!("suppression", "deletion"), |h| log(&app, "info", tr!("En attente de la fin de : {h}…", "Waiting for this to finish: {h}…"))).await;
     let _moving = state.moving_files();
     let permanent = permanent.unwrap_or(false);
     let snap = state.snapshot();
@@ -1353,7 +1353,7 @@ async fn trash_info(state: State<'_, AppState>) -> Res<u64> {
 /// Vide la corbeille maintenant (la dernière suppression ne peut plus être annulée).
 #[tauri::command]
 async fn empty_trash(app: AppHandle, state: State<'_, AppState>) -> Res<u64> {
-    let _busy = state.wait_busy(|| log(&app, "info", tr!("En attente de la fin de la tâche en cours…", "Waiting for the current task to finish…"))).await;
+    let _busy = state.wait_busy(tr!("vidage de la corbeille", "emptying the trash"), |h| log(&app, "info", tr!("En attente de la fin de : {h}…", "Waiting for this to finish: {h}…"))).await;
     let roots: Vec<PathBuf> = state.libraries().iter().map(|l| PathBuf::from(&l.path)).collect();
     let freed = tauri::async_runtime::spawn_blocking(move || roots.iter().map(|r| trash::empty(r, None)).sum::<u64>()).await.map_err(err)?;
     history::close_deletes(&state.dir);
@@ -1378,7 +1378,7 @@ struct DeleteResult {
 /// Supprime les copies choisies (jamais toutes les copies d'un même film ou épisode).
 #[tauri::command]
 async fn delete_duplicates(app: AppHandle, state: State<'_, AppState>, paths: Vec<String>) -> Res<DeleteResult> {
-    let _busy = state.wait_busy(|| log(&app, "info", tr!("En attente de la fin de la tâche en cours…", "Waiting for the current task to finish…"))).await;
+    let _busy = state.wait_busy(tr!("suppression des doublons", "duplicate removal"), |h| log(&app, "info", tr!("En attente de la fin de : {h}…", "Waiting for this to finish: {h}…"))).await;
     let _moving = state.moving_files();
     let snap = state.snapshot();
     let groups = duplicates::find(&snap.items);
@@ -1614,6 +1614,9 @@ async fn needs_rename(state: State<'_, AppState>) -> Res<Vec<String>> {
 struct RenameResult {
     moved: usize,
     errors: Vec<String>,
+    /// déplacement arrêté par l'utilisateur
+    #[serde(default)]
+    cancelled: bool,
 }
 
 /// Déplacements d'une mise à la corbeille pas remis en place (fichier toujours dans la corbeille) :
@@ -1722,15 +1725,82 @@ mod rename_guard_tests {
     }
 }
 
+/// Envoie l'avancement d'un déplacement à la page (et le garde pour la boîte de fermeture).
+fn move_status(app: &AppHandle, st: state::MoveStatus) {
+    let state = app.state::<AppState>();
+    *state.move_status.locked() = (st.phase != "done").then(|| st.clone());
+    let _ = app.emit("move-progress", st);
+}
+
+/// Arrête le déplacement en cours (bouton « Arrêter le déplacement ») : la copie partielle est
+/// effacée, la source reste intacte et rien n'est noté comme fait dans l'historique.
+#[tauri::command]
+fn cancel_move(state: State<'_, AppState>) {
+    state.move_cancel.store(true, std::sync::atomic::Ordering::SeqCst);
+}
+
+/// « Arrêter et fermer » : arrête le déplacement, attend que tout soit remis en ordre
+/// (copie partielle effacée, historique écrit), puis ferme vraiment l'appli.
+#[tauri::command]
+async fn stop_and_close(app: AppHandle, state: State<'_, AppState>) -> Res<()> {
+    state.move_cancel.store(true, std::sync::atomic::Ordering::SeqCst);
+    while state.is_moving() {
+        tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+    }
+    state.close_ok.store(true, std::sync::atomic::Ordering::SeqCst);
+    let ready = app.state::<update::Ready>();
+    if update::is_ready(&ready) {
+        let _ = update::apply(&ready, false);
+    }
+    app.exit(0);
+    Ok(())
+}
+
 #[tauri::command]
 async fn apply_rename(app: AppHandle, state: State<'_, AppState>, plans: Vec<Plan>, label: Option<String>) -> Res<RenameResult> {
-    let _busy = state.wait_busy(|| log(&app, "info", tr!("En attente de la fin de la tâche en cours…", "Waiting for the current task to finish…"))).await;
+    let what = match plans.as_slice() {
+        [one] => one.title.clone(),
+        many => tr!("{} éléments", "{} items", many.len()),
+    };
+    let mut waited = false;
+    let _busy = state
+        .wait_busy(tr!("déplacement / renommage", "move / rename"), |h| {
+            waited = true;
+            log(&app, "info", tr!("En attente de la fin de : {h}…", "Waiting for this to finish: {h}…"));
+            move_status(&app, state::MoveStatus { phase: "waiting".into(), file: what.clone(), waiting_for: Some(h.to_string()), ..Default::default() });
+        })
+        .await;
     let _moving = state.moving_files();
+    if waited {
+        // l'attente est finie : la page n'affiche plus « En attente de… »
+        move_status(&app, state::MoveStatus { phase: "started".into(), file: what.clone(), ..Default::default() });
+    }
+    state.move_cancel.store(false, std::sync::atomic::Ordering::SeqCst);
     // chaque déplacement doit partir d'une bibliothèque et y arriver (les plans viennent de la page)
     let roots: Vec<PathBuf> = state.libraries().iter().map(|l| PathBuf::from(&l.path)).collect();
     let (plans, refused): (Vec<Plan>, Vec<Plan>) = plans.into_iter().partition(|p| plan_inside_libraries(p, &roots));
     let plans2 = plans.clone();
-    let (moves, mut errors, ok_items) = tauri::async_runtime::spawn_blocking(move || rename::apply(&plans2)).await.map_err(err)?;
+    let app2 = app.clone();
+    let (moves, mut errors, ok_items) = tauri::async_runtime::spawn_blocking(move || {
+        let state = app2.state::<AppState>();
+        let current = std::sync::Mutex::new(String::new());
+        let last = std::sync::Mutex::new((std::time::Instant::now() - std::time::Duration::from_secs(1), 0u64));
+        // au plus 4 envois par seconde (plus le début et la fin de chaque fichier)
+        let on_progress = |done: u64, total: u64| {
+            let mut l = last.locked();
+            if done == 0 || done >= total || l.0.elapsed() >= std::time::Duration::from_millis(250) {
+                *l = (std::time::Instant::now(), done);
+                drop(l);
+                let file = current.locked().clone();
+                move_status(&app2, state::MoveStatus { phase: "copying".into(), file, done, total, waiting_for: None });
+            }
+        };
+        let ctl = util::MoveCtl { cancel: Some(&state.move_cancel), progress: Some(&on_progress) };
+        rename::apply_ctl(&plans2, &ctl, &|p| *current.locked() = p.title.clone())
+    })
+    .await
+    .map_err(err)?;
+    let cancelled = state.move_cancel.swap(false, std::sync::atomic::Ordering::SeqCst);
     for p in &refused {
         errors.push(tr!("{} : refusé, un chemin est en dehors de tes bibliothèques", "{}: refused, a path is outside your libraries", p.title));
     }
@@ -1745,15 +1815,23 @@ async fn apply_rename(app: AppHandle, state: State<'_, AppState>, plans: Vec<Pla
             many => tr!("{} éléments", "{} items", many.len()),
         };
         let label = tr!("{} : {what}", "{}: {what}", label.unwrap_or_else(|| tr!("Renommage", "Rename")));
-        history::push(&state.dir, "rename", label, moves.clone(), vec![]);
+        // déplacement arrêté avant d'avoir rien changé : rien à noter dans l'historique
+        if !(cancelled && moves.is_empty()) {
+            history::push(&state.dir, "rename", label, moves.clone(), vec![]);
+        }
     }
     for e in &errors {
         log(&app, "error", e);
     }
-    log(&app, "success", tr!("Renommage terminé : {} élément(s)", "Rename done: {} item(s)", ok_items.len()));
+    if cancelled {
+        log(&app, "info", tr!("Déplacement arrêté : la copie partielle est effacée, les fichiers sont restés à leur place", "Move stopped: the partial copy was deleted, the files stayed where they were"));
+    } else {
+        log(&app, "success", tr!("Renommage terminé : {} élément(s)", "Rename done: {} item(s)", ok_items.len()));
+    }
     state.save();
     emit_items(&app);
-    Ok(RenameResult { moved: ok_items.len(), errors })
+    move_status(&app, state::MoveStatus { phase: "done".into(), file: what, ..Default::default() });
+    Ok(RenameResult { moved: ok_items.len(), errors, cancelled })
 }
 
 #[tauri::command]
@@ -1775,7 +1853,7 @@ async fn undo_entry(app: AppHandle, state: State<'_, AppState>, id: String) -> R
 
 async fn undo_entry_inner(app: &AppHandle, state: &AppState, id: String) -> Res<RenameResult> {
     let app = app.clone();
-    let _busy = state.wait_busy(|| log(&app, "info", tr!("En attente de la fin de la tâche en cours…", "Waiting for the current task to finish…"))).await;
+    let _busy = state.wait_busy(tr!("annulation", "undo"), |h| log(&app, "info", tr!("En attente de la fin de : {h}…", "Waiting for this to finish: {h}…"))).await;
     let _moving = state.moving_files();
     let e = history::load(&state.dir).into_iter().find(|e| e.id == id).ok_or_else(|| tr!("Action introuvable dans l'historique", "Action not found in history"))?;
     if e.undone {
@@ -1805,7 +1883,27 @@ async fn undo_entry_inner(app: &AppHandle, state: &AppState, id: String) -> Res<
         (e.items.len(), errors)
     } else {
         let moves = e.moves.clone();
-        let (done, errors, remaining) = tauri::async_runtime::spawn_blocking(move || rename::undo(&moves)).await.map_err(err)?;
+        state.move_cancel.store(false, std::sync::atomic::Ordering::SeqCst);
+        let app2 = app.clone();
+        let title = e.label.clone();
+        let (done, errors, remaining) = tauri::async_runtime::spawn_blocking(move || {
+            let state = app2.state::<AppState>();
+            let last = std::sync::Mutex::new(std::time::Instant::now() - std::time::Duration::from_secs(1));
+            let on_progress = |done: u64, total: u64| {
+                let mut l = last.locked();
+                if done == 0 || done >= total || l.elapsed() >= std::time::Duration::from_millis(250) {
+                    *l = std::time::Instant::now();
+                    drop(l);
+                    move_status(&app2, state::MoveStatus { phase: "copying".into(), file: title.clone(), done, total, waiting_for: None });
+                }
+            };
+            let ctl = util::MoveCtl { cancel: Some(&state.move_cancel), progress: Some(&on_progress) };
+            rename::undo_ctl(&moves, &ctl)
+        })
+        .await
+        .map_err(err)?;
+        state.move_cancel.store(false, std::sync::atomic::Ordering::SeqCst);
+        move_status(&app, state::MoveStatus { phase: "done".into(), file: e.label.clone(), ..Default::default() });
         remap_items(state, &done, &HashMap::new()).await;
         // ce qui n'a pas pu être annulé reste dans l'historique : on pourra réessayer
         history::mark(&state.dir, &e.id, remaining);
@@ -1817,7 +1915,7 @@ async fn undo_entry_inner(app: &AppHandle, state: &AppState, id: String) -> Res<
     log(&app, "success", tr!("Annulé : {}", "Undone: {}", e.label));
     state.save();
     emit_items(&app);
-    Ok(RenameResult { moved, errors })
+    Ok(RenameResult { moved, errors, cancelled: false })
 }
 
 /// L'historique, du plus récent au plus ancien.
@@ -1851,9 +1949,9 @@ async fn download_update(app: AppHandle, pending: State<'_, update::Pending>, re
 /// Applique la mise à jour téléchargée maintenant (et relance l'appli si restart).
 /// Synchrone (update::apply ne doit pas tourner sur le fil asynchrone) : attend d'abord, au plus
 /// 30 s, qu'aucun fichier ne soit en train de bouger, sinon l'appli quitterait en plein déplacement.
-#[tauri::command]
+#[tauri::command(async)]
 fn apply_update(state: State<'_, AppState>, ready: State<'_, update::Ready>, restart: bool) -> Res<()> {
-    let _busy = state.wait_idle_blocking(std::time::Duration::from_secs(30)).ok_or_else(|| {
+    let _busy = state.wait_idle_blocking(&tr!("mise à jour", "update"), std::time::Duration::from_secs(30)).ok_or_else(|| {
         tr!(
             "Une tâche est en cours (fichiers en train d'être déplacés ou analysés) : la mise à jour s'installera quand elle sera finie. Réessaie dans un moment.",
             "A task is running (files being moved or analyzed): the update will install once it is done. Try again in a moment."
@@ -1887,7 +1985,7 @@ async fn install_update(app: AppHandle, pending: State<'_, update::Pending>) -> 
 /// Séries : seul le premier épisode est analysé (représentatif, et 59 analyses au lieu de 2 700).
 #[tauri::command]
 async fn analyze_quality(app: AppHandle, state: State<'_, AppState>, full: Option<bool>) -> Res<usize> {
-    let _busy = state.wait_busy(|| log(&app, "info", tr!("En attente de la fin de la tâche en cours…", "Waiting for the current task to finish…"))).await;
+    let _busy = state.wait_busy(tr!("analyse de la qualité", "quality analysis"), |h| log(&app, "info", tr!("En attente de la fin de : {h}…", "Waiting for this to finish: {h}…"))).await;
     if !ffmpeg_available() {
         return Err(tr!("L'outil vidéo ffmpeg n'est pas encore prêt : l'appli le prépare toute seule au démarrage (environ 120 Mo). Réessaie dans quelques minutes.", "The ffmpeg video tool is not ready yet: the app sets it up by itself at startup (about 120 MB). Try again in a few minutes."));
     }
@@ -1989,7 +2087,7 @@ async fn show_task(
 /// Pour chaque série identifiée : épisodes et saisons déjà diffusés mais absents, prochain épisode.
 #[tauri::command]
 async fn missing_episodes(app: AppHandle, state: State<'_, AppState>, force: Option<bool>) -> Res<Vec<episodes::ShowCompletion>> {
-    let _busy = state.wait_busy(|| log(&app, "info", tr!("En attente de la fin de la tâche en cours…", "Waiting for the current task to finish…"))).await;
+    let _busy = state.wait_busy(tr!("épisodes manquants", "missing episodes"), |h| log(&app, "info", tr!("En attente de la fin de : {h}…", "Waiting for this to finish: {h}…"))).await;
     let st = state.settings();
     let tmdb = Tmdb::new(tmdb::http_client(), &st.tmdb_token).map_err(err)?;
     let cache_file = state.dir.join("cache-shows.json");
@@ -2040,7 +2138,7 @@ fn library_roots(state: &AppState) -> std::collections::BTreeMap<String, PathBuf
 /// Récupère la saga TMDB des films qui ne l'ont pas encore, puis détecte les sagas mal rangées.
 #[tauri::command]
 async fn analyze_sagas(app: AppHandle, state: State<'_, AppState>) -> Res<Vec<sagas::Saga>> {
-    let _busy = state.wait_busy(|| log(&app, "info", tr!("En attente de la fin de la tâche en cours…", "Waiting for the current task to finish…"))).await;
+    let _busy = state.wait_busy(tr!("sagas", "collections"), |h| log(&app, "info", tr!("En attente de la fin de : {h}…", "Waiting for this to finish: {h}…"))).await;
     ensure_collections(&app, &state).await?;
     let snap = state.snapshot();
     let roots = library_roots(&state);
@@ -2077,7 +2175,7 @@ const COLLECTION_TTL: u64 = 7 * 24 * 3600;
 /// Pour chaque saga dont au moins un film est possédé : films possédés, manquants et à venir.
 #[tauri::command]
 async fn missing_films(app: AppHandle, state: State<'_, AppState>, force: Option<bool>) -> Res<Vec<missing::SagaCompletion>> {
-    let _busy = state.wait_busy(|| log(&app, "info", tr!("En attente de la fin de la tâche en cours…", "Waiting for the current task to finish…"))).await;
+    let _busy = state.wait_busy(tr!("films manquants", "missing movies"), |h| log(&app, "info", tr!("En attente de la fin de : {h}…", "Waiting for this to finish: {h}…"))).await;
     ensure_collections(&app, &state).await?;
     let st = state.settings();
     let tmdb = Tmdb::new(tmdb::http_client(), &st.tmdb_token).map_err(err)?;
@@ -2348,6 +2446,9 @@ pub fn run() {
             app.manage(update::Ready::default());
             app.manage(watch::Watchers::default());
             rewatch(app.handle());
+            // copies coupées net (appli arrêtée en plein déplacement) : effacées en arrière-plan
+            util::parts_init(&app.state::<AppState>().dir);
+            std::thread::spawn(util::parts_clean);
             // corbeille : ce qui a plus de 7 jours est effacé pour de bon (en arrière-plan)
             let roots: Vec<PathBuf> = app.state::<AppState>().snapshot().libraries.iter().map(|l| PathBuf::from(&l.path)).collect();
             std::thread::spawn(move || {
@@ -2360,19 +2461,14 @@ pub fn run() {
         // à la fermeture : une mise à jour déjà téléchargée s'installe en silence
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                // des fichiers sont en train de bouger (corbeille, renommage) : on attend la fin
-                // (et l'écriture de l'historique) avant de fermer, au plus 10 minutes
-                if window.state::<AppState>().is_moving() {
+                // des fichiers sont en train de bouger (corbeille, renommage, copie vers un autre espace du NAS) :
+                // la page affiche « Attendre / Arrêter et fermer » ; « Arrêter et fermer » arrête proprement
+                // le déplacement puis ferme l'appli (stop_and_close)
+                let st = window.state::<AppState>();
+                if st.is_moving() && !st.close_ok.load(std::sync::atomic::Ordering::SeqCst) {
                     api.prevent_close();
-                    log(window.app_handle(), "info", tr!("Fermeture dès que les fichiers en cours de déplacement sont à leur place…", "Closing as soon as the files being moved are in place…"));
-                    let w = window.clone();
-                    std::thread::spawn(move || {
-                        let start = std::time::Instant::now();
-                        while w.state::<AppState>().is_moving() && start.elapsed() < std::time::Duration::from_secs(600) {
-                            std::thread::sleep(std::time::Duration::from_millis(200));
-                        }
-                        let _ = w.close();
-                    });
+                    let status = st.move_status.locked().clone().unwrap_or_default();
+                    let _ = window.app_handle().emit("close-blocked", status);
                     return;
                 }
                 let ready = window.state::<update::Ready>();
@@ -2397,6 +2493,8 @@ pub fn run() {
             preview_rename,
             needs_rename,
             apply_rename,
+            cancel_move,
+            stop_and_close,
             can_undo,
             undo_rename,
             analyze_sagas,

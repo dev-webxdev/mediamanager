@@ -57,7 +57,8 @@ pub fn is_video(p: &Path) -> bool {
 
 pub fn is_ignored_dir(name: &str) -> bool {
     let n = name.to_lowercase();
-    n.starts_with('.') || IGNORED_DIRS.contains(&n.as_str())
+    // « Film (2000).mm-part » : dossier en cours de copie par l'appli, jamais lu
+    n.starts_with('.') || IGNORED_DIRS.contains(&n.as_str()) || crate::util::is_part_name(&n)
 }
 
 /// Dossier de saison (« Season 01 », « Saison 2 », « S03 », « Specials »).
