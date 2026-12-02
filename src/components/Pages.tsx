@@ -20,10 +20,21 @@ export async function addLibraryFolders(kind: Kind, libraries: Library[], setLib
 }
 
 /* ─────────── Bibliothèques ─────────── */
-export function LibrariesPage({ libraries, setLibraries, onScan, notify }: {
+export function LibrariesPage({ libraries, setLibraries, onScan, notify, onInboxChange }: {
   libraries: Library[]; setLibraries: (l: Library[]) => void; onScan: () => void; notify: (m: string, ok?: boolean) => void;
+  /** case « Dossier à trier » changée : ce qui est « À ranger » est recalculé */
+  onInboxChange?: () => void;
 }) {
   const add = (kind: Kind) => addLibraryFolders(kind, libraries, setLibraries, notify);
+  // dossiers à trier (case cochée, ou nom reconnu : « a_trier », « Téléchargements »…)
+  const [inbox, setInbox] = useState<Set<string>>(new Set());
+  useEffect(() => { api.inboxLibraries().then((ids) => setInbox(new Set(ids))).catch(() => {}); }, [libraries]);
+  const setInboxFor = async (l: Library, on: boolean) => {
+    try {
+      setLibraries(await api.setLibraryInbox(l.id, on));
+      onInboxChange?.();
+    } catch (e) { notify(String(e), false); }
+  };
   const remove = async (l: Library) => {
     if (!window.confirm(t("Retirer « {path} » de MediaManager ?\n\nTes fichiers ne sont PAS supprimés, mais les identifications faites dans l'appli pour ce dossier seront oubliées.", { path: l.path }))) return;
     try { setLibraries(await api.removeLibrary(l.id)); } catch (e) { notify(String(e), false); }
@@ -43,7 +54,14 @@ export function LibrariesPage({ libraries, setLibraries, onScan, notify }: {
         {list.map((l) => (
           <div className="lib" key={l.id}>
             <div className="ic"><Icon /></div>
-            <div className="p"><b title={l.path}>{l.path.split(/[\\/]/).filter(Boolean).pop()}</b><span>{l.path}</span></div>
+            <div className="p"><b title={l.path}>{l.path.split(/[\\/]/).filter(Boolean).pop()}</b><span>{l.path}</span>
+              {kind === "movie" && (
+                <label className="inbox-box">
+                  <input type="checkbox" checked={inbox.has(l.id)} onChange={(e) => setInboxFor(l, e.target.checked)} />
+                  {t("Dossier à trier (les films qui y arrivent sont proposés au rangement)")}
+                </label>
+              )}
+            </div>
             <button className="btn ghost sm danger" onClick={() => remove(l)}><IconTrash width={16} />{t("Retirer")}</button>
           </div>
         ))}

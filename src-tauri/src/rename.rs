@@ -659,8 +659,8 @@ mod tests {
         fs::write(tv.join("dark/S1/Dark.S01E02.720p.mkv"), b"x").unwrap();
 
         let mut st = Settings::default();
-        let lm = Library { id: "m".into(), path: films.to_string_lossy().into(), kind: Kind::Movie };
-        let lt = Library { id: "t".into(), path: tv.to_string_lossy().into(), kind: Kind::Tv };
+        let lm = Library { id: "m".into(), path: films.to_string_lossy().into(), kind: Kind::Movie, inbox: None };
+        let lt = Library { id: "t".into(), path: tv.to_string_lossy().into(), kind: Kind::Tv, inbox: None };
         let mut movies = scan_library(&lm, &HashMap::new());
         let mut shows = scan_library(&lt, &HashMap::new());
         assert_eq!(movies.len(), 3);
@@ -735,7 +735,7 @@ mod tests {
         fs::write(root.join("Cars.mkv"), b"c").unwrap();
         fs::write(root.join("Cars.2.mkv"), b"c2").unwrap();
         fs::write(root.join("Cars.2.fr.srt"), b"s2").unwrap();
-        let lib = Library { id: "l".into(), path: root.to_string_lossy().into(), kind: Kind::Movie };
+        let lib = Library { id: "l".into(), path: root.to_string_lossy().into(), kind: Kind::Movie, inbox: None };
         let mut items = scan_library(&lib, &HashMap::new());
         for it in items.iter_mut() {
             it.tmdb_id = Some(1);

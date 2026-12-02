@@ -919,7 +919,7 @@ mod edge_tests {
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
         std::fs::write(root.join("S01E01.mkv"), b"x").unwrap();
-        let lib = Library { id: "t".into(), path: root.to_string_lossy().into(), kind: Kind::Tv };
+        let lib = Library { id: "t".into(), path: root.to_string_lossy().into(), kind: Kind::Tv, inbox: None };
         let items = scan_library(&lib, &HashMap::new());
         assert_eq!(items.len(), 1);
         assert!(!same_path(Path::new(&items[0].path), &root), "{}", items[0].path);
@@ -955,8 +955,8 @@ mod edge_tests {
         std::fs::write(&film, b"old").unwrap();
         std::fs::write(&ep1, b"old").unwrap();
         std::fs::write(&ep2, b"old").unwrap();
-        let movies = Library { id: "m".into(), path: root.join("films").to_string_lossy().into(), kind: Kind::Movie };
-        let shows = Library { id: "s".into(), path: root.join("series").to_string_lossy().into(), kind: Kind::Tv };
+        let movies = Library { id: "m".into(), path: root.join("films").to_string_lossy().into(), kind: Kind::Movie, inbox: None };
+        let shows = Library { id: "s".into(), path: root.join("series").to_string_lossy().into(), kind: Kind::Tv, inbox: None };
         let scan = |lib: &Library, prev: &HashMap<String, MediaItem>, old: Option<&DirMemo>| {
             let memo = std::sync::Mutex::new(DirMemo::new());
             let items = scan_library_with(lib, prev, old, &memo).unwrap();
@@ -1011,7 +1011,7 @@ mod edge_tests {
         std::fs::write(s1.join("Trailer.Park.Boys.S01E01.avi"), b"x").unwrap();
         std::fs::write(s1.join("Trailer.Park.Boys.S01E02.avi"), b"x").unwrap();
         std::fs::write(s1.join("Trailer.Park.Boys.S01E02.sample.avi"), b"x").unwrap();
-        let lib = Library { id: "t".into(), path: root.to_string_lossy().into(), kind: Kind::Tv };
+        let lib = Library { id: "t".into(), path: root.to_string_lossy().into(), kind: Kind::Tv, inbox: None };
         let items = scan_library(&lib, &HashMap::new());
         assert_eq!(items.len(), 1);
         assert_eq!(items[0].episodes.len(), 2, "{:?}", items[0].episodes.iter().map(|e| &e.path).collect::<Vec<_>>());
@@ -1056,7 +1056,7 @@ mod partial_copy_tests {
         // même film en cours de copie à côté (tronqué) : jamais vu comme un doublon
         std::fs::write(root.join("Drame").join("Quasimodo (1939)").join("Quasimodo (1939).mkv.mm-part"), vec![0u8; 3]).unwrap();
         std::fs::write(root.join("Drame").join("Autre (2001).mm-part").join("Autre (2001).mkv"), vec![0u8; 10]).unwrap();
-        let lib = Library { id: "l".into(), path: root.to_string_lossy().into(), kind: Kind::Movie };
+        let lib = Library { id: "l".into(), path: root.to_string_lossy().into(), kind: Kind::Movie, inbox: None };
         let items = super::scan_library(&lib, &HashMap::new());
         let paths: Vec<&str> = items.iter().map(|i| i.path.as_str()).collect();
         assert_eq!(items.len(), 1, "{paths:?}");

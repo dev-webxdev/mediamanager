@@ -167,7 +167,7 @@ pub fn targets(item: &MediaItem, libs: &[Library], all: &[MediaItem]) -> Vec<Mov
     if let (Some(cid), Some(cname)) = (item.collection_id, &item.collection_name) {
         for o in all.iter().filter(|o| o.id != item.id && o.collection_id == Some(cid) && o.kind == Kind::Movie) {
             if let Some(d) = Path::new(&o.path).parent() {
-                if library_of(d, libs).map(|l| !same_path(d, Path::new(&l.path))).unwrap_or(false) {
+                if library_of(d, libs).map(|l| !crate::inbox::is_inbox(l) && !same_path(d, Path::new(&l.path))).unwrap_or(false) {
                     out.push((d.to_path_buf(), tr!("Avec les autres films de la saga « {} »", "With the other movies of the “{}” collection", crate::sagas::folder_name(cname)), true));
                 }
             }
@@ -175,16 +175,25 @@ pub fn targets(item: &MediaItem, libs: &[Library], all: &[MediaItem]) -> Vec<Mov
     }
     // 2. bibliothèque pour enfants, pour un dessin animé ou un film familial
     let kids = is_kids_movie(item);
-    for l in libs.iter().filter(|l| l.kind == Kind::Movie && l.id != lib.id) {
+    // film posé dans un dossier à trier : sa place est dans une « vraie » bibliothèque (jamais un
+    // autre dossier à trier) ; celle des enfants pour un dessin animé, sinon la principale
+    let from_inbox = crate::inbox::is_inbox(lib);
+    let others: Vec<&Library> = libs.iter().filter(|l| l.kind == Kind::Movie && l.id != lib.id && !crate::inbox::is_inbox(l)).collect();
+    let kids_lib = if kids { others.iter().find(|l| is_kids_library(l)).map(|l| l.id.clone()) } else { None };
+    let main_lib = others.iter().find(|l| !is_kids_library(l)).or(others.first()).map(|l| l.id.clone());
+    for l in others {
         let lr = PathBuf::from(&l.path);
         let dest = folder_for(&item.genres, &genre_folders(&lr)).map(|g| lr.join(g)).unwrap_or(lr.clone());
         let fit = kids && is_kids_library(l);
+        let home = from_inbox && Some(&l.id) == kids_lib.as_ref().or(main_lib.as_ref());
         let why = if fit {
             tr!("Film pour enfants : bibliothèque des enfants", "Kids movie: the kids library")
+        } else if home {
+            tr!("Sa place, hors du dossier à trier", "Its place, out of the to-sort folder")
         } else {
             tr!("Autre bibliothèque de films", "Another movie library")
         };
-        out.push((dest, why, fit));
+        out.push((dest, why, fit || home));
     }
     // 3. dossiers de genre de sa bibliothèque, dans l'ordre de ses genres TMDB
     for (n, g) in item.genres.iter().enumerate() {
@@ -230,7 +239,7 @@ mod tests {
     use std::fs;
 
     fn lib(id: &str, p: &Path) -> Library {
-        Library { id: id.into(), path: p.to_string_lossy().into(), kind: Kind::Movie }
+        Library { id: id.into(), path: p.to_string_lossy().into(), kind: Kind::Movie, inbox: None }
     }
     fn movie(id: &str, path: &Path, genres: &[&str]) -> MediaItem {
         let mut m = MediaItem::default();

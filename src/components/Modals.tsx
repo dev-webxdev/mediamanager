@@ -156,8 +156,10 @@ export function GenerateModal({ count, onClose, onRun, hasSubs, items }: { count
 }
 
 /* ─────────── Renommage ─────────── */
-export function RenameModal({ ids, load, title = t("Aperçu du renommage"), confirm, label, onClose, onApplied, onNothing, onBackground }: {
+export function RenameModal({ ids, load, title = t("Aperçu du renommage"), confirm, cancel, label, onClose, onApplied, onNothing, onBackground }: {
   ids?: string[];
+  /** texte du bouton qui ferme sans rien faire (« Annuler » par défaut, « Plus tard » pour une proposition) */
+  cancel?: string;
   label?: string;
   load?: () => Promise<Plan[]>;
   title?: string;
@@ -233,7 +235,7 @@ export function RenameModal({ ids, load, title = t("Aperçu du renommage"), conf
         </span>
         {busy && move?.phase === "copying"
           ? <button className="btn" onClick={stop} disabled={stopping}>{stopping ? <span className="spin" /> : <IconX />}{t("Arrêter le déplacement")}</button>
-          : <button className="btn" onClick={onClose} disabled={busy}>{t("Annuler")}</button>}
+          : <button className="btn" onClick={onClose} disabled={busy}>{cancel ?? t("Annuler")}</button>}
         <button className="btn primary" onClick={apply} disabled={busy || chosen.length === 0}>
           {busy ? <span className="spin" /> : <IconCheck />}{confirm ?? t("Renommer {n} élément(s)", { n: chosen.length })}
         </button>

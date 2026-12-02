@@ -1,4 +1,4 @@
-import { Kind, MediaItem } from "../api";
+import { InboxItem, Kind, MediaItem, displayTitle } from "../api";
 import { ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { IconAlert, IconCheck, IconChevron, IconFolder, IconGrid, IconGridSmall, IconList, IconRename, IconSearch, IconSparkles, IconTrash, IconUndo, IconX } from "../icons";
 import { Card, Row } from "./Grid";
@@ -32,7 +32,7 @@ const readDensity = (): Density => {
 
 export type Filter = "all" | "review" | "incomplete" | "rename" | "complete" | "genre";
 export type Layout = "genre" | "az" | "recent";
-export const TASKS_LABEL: Record<Filter, string> = { all: "", review: "À vérifier", incomplete: "À compléter", rename: "À renommer", complete: "Complets", genre: "À ranger par genre" };
+export const TASKS_LABEL: Record<Filter, string> = { all: "", review: "À vérifier", incomplete: "À compléter", rename: "À renommer", complete: "Complets", genre: "À ranger" };
 
 /** Films ou séries : barre « À faire » (ou la tâche choisie), puis la grille, par genre ou à plat. */
 export function Library(p: {
@@ -65,6 +65,8 @@ export function Library(p: {
   onGenerate: () => void;
   onRename: () => void;
   onGenre: () => void;
+  /** films des dossiers à trier et leur destination proposée (« films › Action ») */
+  places?: Map<string, InboxItem>;
   onUndo: () => void;
   onOpen: (id: string) => void;
   onToggle: (id: string, shift: boolean) => void;
@@ -123,7 +125,7 @@ export function Library(p: {
               {counts.review > 0 && <button className="todo-step" onClick={() => p.setFilter("review")}><i className="c-r"><IconAlert width={15} /></i><b>{counts.review}</b>{t("à vérifier")}</button>}
               {counts.incomplete > 0 && <button className="todo-step" onClick={() => p.setFilter("incomplete")}><i className="c-v"><IconSparkles width={15} /></i><b>{counts.incomplete}</b>{t("à compléter")}</button>}
               {counts.rename > 0 && <button className="todo-step" onClick={() => p.setFilter("rename")}><i className="c-p"><IconRename width={15} /></i><b>{counts.rename}</b>{t("à renommer")}</button>}
-              {counts.genre > 0 && <button className="todo-step" onClick={() => p.setFilter("genre")}><i className="c-y"><IconFolder width={15} /></i><b>{counts.genre}</b>{t("à ranger par genre")}</button>}
+              {counts.genre > 0 && <button className="todo-step" onClick={() => p.setFilter("genre")}><i className="c-y"><IconFolder width={15} /></i><b>{counts.genre}</b>{t("à ranger")}</button>}
               {p.dups > 0 && <button className="todo-step" onClick={p.onDups} title={t("Deux copies du même film : choisis celle à garder, l'autre pourra ensuite être rangée")}><i className="c-r"><IconTrash width={15} /></i><b>{p.dups}</b>{t("doublon(s) à trier")}</button>}
             </div>
             {(counts.incomplete + counts.rename + counts.genre) > 0 && <button className="btn primary lg todo-go" onClick={p.onEverything} disabled={busy}><IconCheck />{t("Tout faire")}</button>}
@@ -141,7 +143,15 @@ export function Library(p: {
           {filter === "incomplete" && <button className="btn sm primary" onClick={p.onGenerate} disabled={!targets.length}><IconSparkles width={16} />{t("Compléter ({n})", { n: targets.length })}</button>}
           {(filter === "rename" || filter === "genre") && p.canUndo && <button className="btn sm" onClick={p.onUndo} disabled={busy}><IconUndo width={16} />{t("Annuler le dernier")}</button>}
           {filter === "rename" && <button className="btn sm primary" onClick={p.onRename} disabled={busy || !targets.length}><IconRename width={16} />{t("Renommer ({n})", { n: targets.length })}</button>}
-          {filter === "genre" && <button className="btn sm primary" onClick={p.onGenre} disabled={busy || !targets.length}><IconFolder width={16} />{t("Ranger ({n})", { n: targets.length })}</button>}
+          {filter === "genre" && <button className="btn sm primary" onClick={p.onGenre} disabled={busy || !targets.length}><IconFolder width={16} />{p.selected.size ? t("Ranger ({n})", { n: targets.length }) : t("Tout ranger ({n})", { n: targets.length })}</button>}
+        </div>
+      )}
+      {filter === "genre" && p.places && visible.some((i) => p.places!.has(i.id)) && (
+        <div className="note info places">
+          <b>{t("Dossier à trier : destination proposée")}</b>
+          {visible.filter((i) => p.places!.has(i.id)).slice(0, 8).map((i) => (
+            <div key={i.id} className="rn-line"><span className="from">{displayTitle(i)}</span><IconChevron width={14} /><span className="to">{p.places!.get(i.id)!.label}</span></div>
+          ))}
         </div>
       )}
 
