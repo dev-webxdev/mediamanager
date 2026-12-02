@@ -1,0 +1,15 @@
+{
+  "version": "1.2.2",
+  "notes": "Un film posé dans ton dossier à trier : après la génération et le renommage, l'appli te propose de le déplacer à sa place (par exemple films › Action). Les films qui attendent sont dans « À ranger », avec « Tout ranger ».",
+  "pub_date": "2026-12-02T03:59:40Z",
+  "platforms": {
+    "windows-x86_64": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVST1VPdmlJemFWelNyOVN3aURjOFUydUVyYktzTVlKY2EwK2FHMWlJUWhRamNQU0RSeEtXa1FmSEtaSHZnWkYyN0xseVEwc3pnNkdGL2FHRGFpMHBWSWpaWlRSRnlPWXdBPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2MTgzOTE2CWZpbGU6TWVkaWFNYW5hZ2VyXzEuMi4yX3g2NC1zZXR1cC5leGUJdmVyc2lvbjoxLjIuMgoxajJxTUVUL0F1K3ZKcEFscHhUNFZWWDFjS0Z5ZVpka01zdHBXVWJhdDhKUmIxNzR0cnV0d3NsVGZRa0lMdFdQNTdDL3hQMTFaUTVJck0yMUN5VmlEZz09Cg==",
+      "url": "https://raw.githubusercontent.com/dev-webxdev/mediamanager/mises-a-jour/MediaManager_1.2.2_x64-setup.exe"
+    }
+  },
+  "mm_exe": {
+    "url": "https://raw.githubusercontent.com/dev-webxdev/mediamanager/mises-a-jour/mediamanager_1.2.2.exe",
+    "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVST1VPdmlJemFWemZhbmlOWGFFekpVNkhncWZIUXczQ0tvL0ZrY0NzUERmMUVTWlIxU0t2U0pQOG9FYXY0OTIzU3ZYZ1EybEpQL0tBb3p2VmVpdlcrS0R1S0NkQlB6dGd3PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2MTgzOTE1CWZpbGU6bWVkaWFtYW5hZ2VyXzEuMi4yLmV4ZQl2ZXJzaW9uOjEuMi4yClZISUI0KzA4S09ZcjRVMjllaFMyTXZLWkdTK1FZblYvODlka0pZZmRvRE56d3N1ODVRRGEyeXY2RnBCU29FTzRZZDBTVHBXTkJnQm5zNFJYQ0U2SUJ3PT0K"
+  }
+}
